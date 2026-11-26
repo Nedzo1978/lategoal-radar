@@ -1,10 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import io
+import math
+import struct
 import time
+import wave
+from gtts import gTTS
 import plotly.graph_objects as go
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
 from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
@@ -21,32 +25,33 @@ def html(t):
     )
 
 
-def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
-    s = txt.replace('"', "").replace("'", "")
-    components.html(
-        f"""<script>
-        const w = window.parent;
-        const Ctx = w.AudioContext || w.webkitAudioContext;
-        if (Ctx) {{
-            const c = new Ctx();
-            if (c.state === 'suspended') c.resume();
-            function b(f, d, l) {{
-                const o = c.createOscillator(), g = c.createGain();
-                o.frequency.value = f; o.connect(g); g.connect(c.destination);
-                o.start(c.currentTime + d); o.stop(c.currentTime + d + l);
-            }}
-            b(880, 0, 0.15); b(1100, 0.2, 0.25);
-        }}
-        if ('speechSynthesis' in w) {{
-            w.speechSynthesis.cancel();
-            const m = new w.SpeechSynthesisUtterance("{s}");
-            m.lang = 'de-DE'; m.rate = 1.05;
-            setTimeout(() => w.speechSynthesis.speak(m), 400);
-        }}
-    </script>""",
-        height=0,
-    )
+def make_beep_wav():
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(22050)
+        frames = bytearray()
+        for freq, dur in ((880, 0.15), (0, 0.05), (1150, 0.25)):
+            for i in range(int(22050 * dur)):
+                val = (
+                    int(16000 * math.sin(2 * math.pi * freq * i / 22050))
+                    if freq > 0
+                    else 0
+                )
+                frames += struct.pack("<h", val)
+        wf.writeframes(bytes(frames))
+    return buf.getvalue()
 
+
+def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
+    try:
+        tts = gTTS(text=txt, lang="de")
+        mp3_buf = io.BytesIO()
+        tts.write_to_fp(mp3_buf)
+        st.audio(mp3_buf.getvalue(), format="audio/mp3", autoplay=True)
+    except Exception:
+        st.audio(make_beep_wav(), format="audio/wav", autoplay=True)
 
 
 html("""[[style]]
@@ -120,6 +125,8 @@ def calc_trend(eid, d, state):
     if state == "in" and old:
         return d - next(iter(old))
     return max((d - 60) // 2, 4) if d >= 60 else -4
+
+
 def get_stats(code, eid):
     try:
         teams = (
@@ -210,20 +217,9 @@ with c1:
         "Ganzspiel-Scanner • Profi-Druckformel • Sprachausgabe • Alarm-Logbuch"
     )
 with c2:
-    components.html(
-        """
-        <button onclick="
-            const c = new (window.AudioContext || window.webkitAudioContext)();
-            const o = c.createOscillator(); o.frequency.value = 950;
-            o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.2);
-            const m = new SpeechSynthesisUtterance('System aktiv! Sprachausgabe ist bereit.');
-            m.lang = 'de-DE'; window.speechSynthesis.speak(m);
-        " style="width:100%; margin-top:22px; padding:10px 14px; background:#2a1b54; color:#fff; border:1px solid #7c4dff; border-radius:8px; font-weight:bold; cursor:pointer; font-family:sans-serif;">
-            🔊 Ton & Sprache testen
-        </button>
-    """,
-        height=70,
-    )
+    html("[[br]]")
+    if st.button("🔊 Alarm & Sprache testen"):
+        play_alarm("System aktiv! Deutsche Sprachausgabe funktioniert.")
 
 with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     sc1, sc2 = st.columns(2)
