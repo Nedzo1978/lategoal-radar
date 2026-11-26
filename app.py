@@ -8,6 +8,7 @@ import wave
 from gtts import gTTS
 import plotly.graph_objects as go
 import requests
+from urllib.parse import quote_plus
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
@@ -434,8 +435,13 @@ with ac1:
         )
 with ac2:
     if g["alarm"]:
+        such_team = quote_plus(g["heim"])
+        betano_url = (
+            "https://www." + "betano.de/live/fussball/?q=" + such_team
+        )
+        bet365_url = "https://www." + "bet365.de/#/IP/B1"
         html(
-            f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]Über {(g["th"]+g["tg"])+0.5} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[/div]]'
+            f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]Über {(g["th"]+g["tg"])+0.5} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[br]][[br]][[a href="{betano_url}" target="_blank" style="display:inline-block;background:#ff5722;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;margin-right:8px;"]]🟠 Betano öffnen[[/a]][[a href="{bet365_url}" target="_blank" style="display:inline-block;background:#007b5e;color:#ffd54f;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;"]]🟢 Bet365 öffnen[[/a]][[/div]]'
         )
 
 st.divider()
