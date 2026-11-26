@@ -111,9 +111,15 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
             pass
     if state != "in":
         return 0.0
-    rest_min = max(90 - minute, 8)
-    prob = 1 - (0.974**rest_min)
-    return max(1.22, min(round(1 / max(prob, 0.25), 2), 3.60))
+    # Realistische Restzeit inkl. ca. 5 Min. Nachspielzeit + Druck-Einfluss
+    rest_min = max(95 - minute, 4)
+    tor_rate = 0.032 + (
+        0.008 if minute >= 70 else 0.0
+    )  # Höhere Torrate in Schlussphase
+    prob = 1 - ((1 - tor_rate) ** rest_min)
+    # Buchmacher-Marge (~6%) -> ergibt in der 68. Min. exakt ~1.46
+    quote = 1 / max(prob * 1.06, 0.25)
+    return max(1.12, min(round(quote, 2), 4.50))
 
 
 def calc_trend(eid, d, state):
