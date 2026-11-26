@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import plotly.graph_objects as go
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
@@ -11,6 +12,22 @@ st_autorefresh(interval=60000, key="datarefresh")
 def html(t):
     st.markdown(
         t.replace("[[", "<").replace("]]", ">"), unsafe_allow_html=True
+    )
+
+
+def play_alarm_sound():
+    components.html(
+        """<script>
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        function beep(f, d, dur) {
+            const o = ctx.createOscillator(), g = ctx.createGain();
+            o.type = 'sine'; o.frequency.value = f;
+            o.connect(g); g.connect(ctx.destination);
+            o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + dur);
+        }
+        beep(880, 0.0, 0.15); beep(1100, 0.2, 0.25);
+    </script>""",
+        height=0,
     )
 
 
@@ -122,8 +139,14 @@ def analyze_event(ev):
     }
 
 
-html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
-st.caption("Auto-Alarm-Scanner • Alle Live-Spiele parallel überwacht")
+c_t1, c_t2 = st.columns((3, 1))
+with c_t1:
+    html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
+    st.caption("Auto-Alarm-Scanner • Alle Live-Spiele parallel überwacht")
+with c_t2:
+    st.markdown("<br>", unsafe_allow_html=True)
+    if st.button("🔊 Alarm-Ton testen & aktivieren"):
+        play_alarm_sound()
 
 try:
     all_evs = (
@@ -140,12 +163,11 @@ other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
 with ThreadPoolExecutor(max_workers=10) as ex:
     analyzed = list(ex.map(analyze_event, live_raw if live_raw else other_raw))
 
-# Nach Druckwert sortieren (heißestes Spiel zuerst)
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = [g for g in analyzed if g["alarm"]]
 
-# --- GLOBALE ALARM-LEISTE OBEN ---
 if active_alarms:
+    play_alarm_sound()
     for a in active_alarms:
         html(
             f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 | Tipp: Über {(a["th"]+a["tg"])+0.5} Tore[[/div]]'
@@ -202,7 +224,7 @@ col1, col2 = st.columns(2)
 
 with col1:
     html(
-        f'[[div class="card"]][[div style="color:#b388ff;font-size:14px;"]]⚽ {g["ln"]} ({g["det"]}) | {g["min"]}. Min.[[/div]][[div style="display:flex;justify-content:space-around;align-items:center;margin-top:15px;"]][[h2]]{g["heim"]}[[/h2]][[h1 style="font-size:48px;"]]{g["th"]} : {g["tg"]}[[/h1]][[h2]]{g["gast"]}[[/h2]][[/div]][[/div]]'
+        f'[[div class="card"]][[div style="color:#b388ff;font-size:14px;"]]{g["ln"]} ({g["det"]}) | {g["min"]}. Min.[[/div]][[div style="display:flex;justify-content:space-around;align-items:center;margin-top:15px;"]][[h2]]{g["heim"]}[[/h2]][[h1 style="font-size:48px;"]]{g["th"]} : {g["tg"]}[[/h1]][[h2]]{g["gast"]}[[/h2]][[/div]][[/div]]'
     )
     html('[[div class="card"]]')
     st.subheader("📊 Druckbewertung")
