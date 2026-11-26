@@ -64,7 +64,6 @@ def fetch_odds_cached(api_key):
 
 
 def get_live_odds(heim, gast, minute, tore_gesamt, state):
-    # 1. Echte Buchmacher-Live-Quote über The Odds API abrufen
     if ODDS_API_KEY and ODDS_API_KEY != "DEIN_ODDS_API_KEY_HIER":
         try:
             games = fetch_odds_cached(ODDS_API_KEY)
@@ -86,14 +85,11 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
                                         return float(out.get("price", 1.85))
         except Exception:
             pass
-
-    # 2. Realistische Live-Quote nach Spielminute (falls Spiel nicht in Odds-API gelistet)
     if state != "in":
         return 0.0
     rest_min = max(90 - minute, 8)
     prob = 1 - (0.974**rest_min)
     return max(1.22, min(round(1 / max(prob, 0.25), 2), 3.60))
-
 
 
 def calc_trend(eid, d, state):
@@ -105,7 +101,6 @@ def calc_trend(eid, d, state):
     if state == "in" and old:
         return d - next(iter(old))
     return (d - 65) // 2 if d >= 65 else -5
-    
 def get_stats(code, eid):
     try:
         teams = (
@@ -150,13 +145,22 @@ def analyze(ev):
         num(sh.get("totalPasses", 0)) // 10,
         num(sa.get("totalPasses", 0)) // 10,
     )
-    druck = min(
-        int(
-            (((hst + gst) * 4) + ((hs + gs) * 1.5) + ((hc + gc) * 2))
-            * (90 / max(minute, 5))
-        ),
-        100,
+
+    # --- VERFEINERTE DRUCK-FORMEL ---
+    sot_ges = hst + gst
+    daneben = max((hs + gs) - sot_ges, 0)
+    ecken_ges = hc + gc
+    basis = (sot_ges * 5.5) + (daneben * 1.5) + (ecken_ges * 2.5)
+    tempo = basis / max(minute, 6)
+    diff = abs(th - tg)
+    faktor = (
+        1.15
+        if diff == 0
+        else (1.10 if diff == 1 else (0.75 if diff >= 3 else 1.0))
     )
+    bonus = 8 if max(hb, gb) >= 65 else 0
+    druck = min(int((tempo * 55 * faktor) + bonus), 100)
+
     return {
         "id": ev["id"],
         "ln": ln,
@@ -185,7 +189,7 @@ c1, c2 = st.columns((3, 1))
 with c1:
     html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
     st.caption(
-        "Ganzspiel-Scanner (inkl. DACH & 2. Ligen) • Live-Quoten • Sprachausgabe"
+        "Ganzspiel-Scanner (inkl. DACH & 2. Ligen) • Profi-Druckformel • Sprachausgabe"
     )
 with c2:
     html("[[br]]")
@@ -297,6 +301,7 @@ else:
         "trend": 18,
         "quote": 1.85,
         "alarm": True,
+        "state": "in",
     }
 
 stats = {
@@ -355,17 +360,19 @@ html('[[div class="card"]]')
 st.subheader("🔔 Intelligenter Alarm")
 ac1, ac2 = st.columns((1.2, 1))
 with ac1:
-       if g["state"] == "pre":
-           st.info("⏳ Spiel hat noch nicht begonnen – Live-Scan startet automatisch zum Anpfiff.")
-       else:
-           html(
-               '[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]'
-               if g["alarm"]
-               else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
-           )
-           st.write(
-               f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= 1.80 else '❌'} Quote ≥ 1,80"
-           )
+    if g["state"] == "pre":
+        st.info(
+            "⏳ Spiel hat noch nicht begonnen – Live-Scan startet automatisch zum Anpfiff."
+        )
+    else:
+        html(
+            '[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]'
+            if g["alarm"]
+            else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
+        )
+        st.write(
+            f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= 1.80 else '❌'} Quote ≥ 1,80"
+        )
 with ac2:
     if g["alarm"]:
         html(
