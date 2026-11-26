@@ -39,16 +39,13 @@ BASE_URL = (
 )
 
 
-def fetch_league(item):
-    name, code = item
+def fetch_all_world_games():
     try:
-        evs = (
-            requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=8)
-            .json()
-            .get("events", ())
-        )
+        res = requests.get(f"{BASE_URL}/all/scoreboard", timeout=10)
+        evs = res.json().get("events", ())
         for e in evs:
-            e["_ln"], e["_lc"] = name, code
+            e["_ln"] = e.get("league", {}).get("name") or "International"
+            e["_lc"] = e.get("league", {}).get("slug") or "all"
         return evs
     except Exception:
         return []
@@ -81,15 +78,13 @@ def num(v):
 
 
 html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
-st.caption("Multi-Liga-Scanner • Smarte Alarme • Maximale Trefferchance")
+st.caption("Weltweiter Live-Scanner • Smarte Alarme • Maximale Trefferchance")
 
-all_evs = []
-with ThreadPoolExecutor(max_workers=10) as ex:
-    for res in ex.map(fetch_league, LEAGUES.items()):
-        all_evs.extend(res)
+all_evs = fetch_all_world_games()
 
 live_evs = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_evs = [e for e in all_evs if e["status"]["type"]["state"] != "in"]
+
 
 c_f, c_s = st.columns((1, 2.5))
 with c_f:
