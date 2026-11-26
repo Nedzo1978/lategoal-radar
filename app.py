@@ -324,13 +324,21 @@ else:
     )
 
 if analyzed:
-    opts = {
-        f"{'🚨' if g['alarm'] else ('🔴' if g['state']=='in' else '⚪')} [{g['ln']}] {g['heim']} {g['th']}:{g['tg']} {g['gast']} ({g['det']}) — Druck: {g['druck']} ({g['trend']:+}%)": g
-        for g in analyzed
-    }
-    g = opts[
-        st.selectbox("Spiel im Detail-Radar anzeigen:", list(opts.keys()))
-    ]
+    by_id = {g["id"]: g for g in analyzed}
+    ids = list(by_id.keys())
+    if (
+        "sel_id" not in st.session_state
+        or st.session_state["sel_id"] not in by_id
+    ):
+        st.session_state["sel_id"] = next(iter(ids))
+    sel_id = st.selectbox(
+        "Spiel im Detail-Radar anzeigen:",
+        ids,
+        index=ids.index(st.session_state["sel_id"]),
+        format_func=lambda i: f"{'🚨' if by_id[i]['alarm'] else ('🔴' if by_id[i]['state']=='in' else '⚪')} [{by_id[i]['ln']}] {by_id[i]['heim']} {by_id[i]['th']}:{by_id[i]['tg']} {by_id[i]['gast']} ({by_id[i]['det']}) — Druck: {by_id[i]['druck']} ({by_id[i]['trend']:+}%)",
+    )
+    st.session_state["sel_id"] = sel_id
+    g = by_id[sel_id]
 else:
     g = {
         "ln": "Premier League (Demo)",
