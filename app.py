@@ -36,6 +36,7 @@ def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
 
 html("""[[style]]
 .stApp { background-color: #0b0719; color: #fff; }
+.stButton > button, .stDownloadButton > button { background-color: #2a1b54 !important; color: #ffffff !important; border: 1px solid #7c4dff !important; }
 .card { background-color: #161032; border: 1px solid #4c2a85; border-radius: 12px; padding: 20px; margin-bottom: 15px; }
 .alarm-box { background-color: #0d3b26; border: 2px solid #00e676; border-radius: 10px; padding: 15px; text-align: center; color: #00e676; font-size: 20px; font-weight: bold; }
 .bet-box { background-color: #2b2310; border: 2px solid #ffd54f; border-radius: 10px; padding: 15px; text-align: center; }
@@ -103,7 +104,7 @@ def calc_trend(eid, d, state):
     old = [val for (t, val) in h if now - t >= 480]
     if state == "in" and old:
         return d - next(iter(old))
-    return (d - 65) // 2 if d >= 65 else -5
+    return max((d - 60) // 2, 4) if d >= 60 else -4
 def get_stats(code, eid):
     try:
         teams = (
@@ -337,7 +338,6 @@ with col1:
     html(
         f'[[div class="card"]][[div style="color:#b388ff;font-size:14px;"]]{g["ln"]} ({g["det"]}) | {g["min"]}. Min.[[/div]][[div style="display:flex;justify-content:space-around;align-items:center;margin-top:15px;"]][[h2]]{g["heim"]}[[/h2]][[h1 style="font-size:48px;"]]{g["th"]} : {g["tg"]}[[/h1]][[h2]]{g["gast"]}[[/h2]][[/div]][[/div]]'
     )
-    html('[[div class="card"]]')
     st.subheader("📊 Druckbewertung")
     cg, ct = st.columns((1.2, 1))
     with cg:
@@ -364,7 +364,6 @@ with col1:
         html(
             f"[[br]][[b]]📈 Drucktrend[[/b]][[h2 style='color:{'#00e676' if g['trend'] > 0 else '#ff5252'};margin:0;']]{'Steigend' if g['trend'] > 0 else 'Fallend'}[[/h2]][[b]]{g['trend']:+} %[[/b]] (letzte 10 Min.)"
         )
-    html("[[/div]]")
 
 with col2:
     html(
@@ -377,7 +376,7 @@ with col2:
         )
     html("[[/div]]")
 
-html('[[div class="card"]]')
+st.divider()
 st.subheader("🔔 Intelligenter Alarm")
 ac1, ac2 = st.columns((1.2, 1))
 with ac1:
@@ -399,9 +398,8 @@ with ac2:
         html(
             f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]Über {(g["th"]+g["tg"])+0.5} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[/div]]'
         )
-html("[[/div]]")
 
-html('[[div class="card"]]')
+st.divider()
 l1, l2, l3 = st.columns((3, 1, 1))
 with l1:
     st.subheader(f"📋 Alarm-Logbuch ({len(st.session_state['alarm_log'])})")
@@ -411,7 +409,7 @@ if st.session_state["alarm_log"]:
         {k: v for k, v in row.items() if k != "_key"}
         for row in st.session_state["alarm_log"]
     ]
-    header = ";".join(clean_rows[0].keys())
+    header = ";".join(next(iter(clean_rows)).keys())
     lines = [";".join(str(v) for v in r.values()) for r in clean_rows]
     csv_data = ("\ufeff" + header + "\n" + "\n".join(lines)).encode("utf-8")
 
@@ -432,5 +430,3 @@ else:
     st.caption(
         "Noch keine Alarme in dieser Sitzung ausgelöst – sobald ein Spiel alle Kriterien erfüllt, erscheint es hier automatisch."
     )
-html("[[/div]]")
-
