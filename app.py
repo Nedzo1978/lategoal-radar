@@ -42,6 +42,8 @@ BASE_URL = (
     ".".join(("https://site", "api", "espn", "com"))
     + "/apis/site/v2/sports/soccer"
 )
+# --- HIER DEINEN KEY VON THE-ODDS-API.COM EINTRAGEN ---
+ODDS_API_KEY = "DEIN_ODDS_API_KEY_HIER"
 
 
 def num(v):
@@ -49,6 +51,47 @@ def num(v):
         return int(float(str(v).replace("%", "").strip()))
     except Exception:
         return 0
+
+
+@st.cache_data(ttl=180)
+def fetch_odds_cached(api_key):
+    u = (
+        ".".join(("https://api", "the-odds-api", "com"))
+        + f"/v4/sports/soccer/odds/?apiKey={api_key}&regions=eu&markets=totals"
+    )
+    res = requests.get(u, timeout=8)
+    return res.json() if res.status_code == 200 else ()
+
+
+def get_live_odds(heim, gast, minute, tore_gesamt, check_real):
+    if (
+        check_real
+        and ODDS_API_KEY
+        and ODDS_API_KEY != "DEIN_ODDS_API_KEY_HIER"
+    ):
+        try:
+            games = fetch_odds_cached(ODDS_API_KEY)
+            h_short = heim.lower().split()[-1]
+            a_short = gast.lower().split()[-1]
+            for gm in games:
+                ht = gm.get("home_team", "").lower()
+                at = gm.get("away_team", "").lower()
+                if h_short in ht or a_short in at:
+                    for bm in gm.get("bookmakers", ()):
+                        for mk in bm.get("markets", ()):
+                            if mk.get("key") == "totals":
+                                for out in mk.get("outcomes", ()):
+                                    if (
+                                        out.get("name") == "Over"
+                                        and out.get("point")
+                                        == tore_gesamt + 0.5
+                                    ):
+                                        return float(out.get("price", 1.85))
+        except Exception:
+            pass
+    rest_min = max(90 - minute, 3)
+    prob = 1 - (0.972**rest_min)
+    return max(1.20, min(round(1 / max(prob, 0.15), 2), 6.50))
 
 
 def calc_trend(eid, d, state):
@@ -60,8 +103,6 @@ def calc_trend(eid, d, state):
     if state == "in" and old:
         return d - next(iter(old))
     return (d - 65) // 2 if d >= 65 else -5
-
-
 def get_stats(code, eid):
     try:
         teams = (
