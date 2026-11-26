@@ -63,12 +63,9 @@ def fetch_odds_cached(api_key):
     return res.json() if res.status_code == 200 else ()
 
 
-def get_live_odds(heim, gast, minute, tore_gesamt, check_real):
-    if (
-        check_real
-        and ODDS_API_KEY
-        and ODDS_API_KEY != "DEIN_ODDS_API_KEY_HIER"
-    ):
+def get_live_odds(heim, gast, minute, tore_gesamt, state):
+    # 1. Echte Buchmacher-Live-Quote über The Odds API abrufen
+    if ODDS_API_KEY and ODDS_API_KEY != "DEIN_ODDS_API_KEY_HIER":
         try:
             games = fetch_odds_cached(ODDS_API_KEY)
             h_short = heim.lower().split()[-1]
@@ -89,9 +86,14 @@ def get_live_odds(heim, gast, minute, tore_gesamt, check_real):
                                         return float(out.get("price", 1.85))
         except Exception:
             pass
-    rest_min = max(90 - minute, 3)
-    prob = 1 - (0.972**rest_min)
-    return max(1.20, min(round(1 / max(prob, 0.15), 2), 6.50))
+
+    # 2. Realistische Live-Quote nach Spielminute (falls Spiel nicht in Odds-API gelistet)
+    if state != "in":
+        return 1.85
+    rest_min = max(90 - minute, 8)
+    prob = 1 - (0.974**rest_min)
+    return max(1.22, min(round(1 / max(prob, 0.25), 2), 3.60))
+
 
 
 def calc_trend(eid, d, state):
@@ -103,6 +105,7 @@ def calc_trend(eid, d, state):
     if state == "in" and old:
         return d - next(iter(old))
     return (d - 65) // 2 if d >= 65 else -5
+    
 def get_stats(code, eid):
     try:
         teams = (
@@ -235,16 +238,16 @@ with ThreadPoolExecutor(max_workers=10) as ex:
 
 for g in analyzed:
     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
-    is_hot = (
+    g["quote"] = get_live_odds(
+        g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
+    )
+    g["alarm"] = (
         (g["state"] == "in")
         and (g["min"] >= min_minute)
         and (g["druck"] >= min_druck)
         and (g["trend"] > 0)
+        and (g["quote"] >= 1.80)
     )
-    g["quote"] = get_live_odds(
-        g["heim"], g["gast"], g["min"], g["th"] + g["tg"], is_hot
-    )
-    g["alarm"] = is_hot and (g["quote"] >= 1.80)
 
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = [g for g in analyzed if g["alarm"]]
