@@ -402,22 +402,35 @@ with ac2:
 html("[[/div]]")
 
 html('[[div class="card"]]')
-l1, l2 = st.columns((4, 1))
+l1, l2, l3 = st.columns((3, 1, 1))
 with l1:
     st.subheader(f"📋 Alarm-Logbuch ({len(st.session_state['alarm_log'])})")
-with l2:
-    if st.session_state["alarm_log"] and st.button("🗑️ Leeren"):
-        st.session_state["alarm_log"] = []
-        st.rerun()
 
 if st.session_state["alarm_log"]:
     clean_rows = [
         {k: v for k, v in row.items() if k != "_key"}
         for row in st.session_state["alarm_log"]
     ]
+    header = ";".join(clean_rows[0].keys())
+    lines = [";".join(str(v) for v in r.values()) for r in clean_rows]
+    csv_data = ("\ufeff" + header + "\n" + "\n".join(lines)).encode("utf-8")
+
+    with l2:
+        st.download_button(
+            "📥 CSV laden",
+            data=csv_data,
+            file_name=f"lategoal_alarme_{datetime.now().strftime('%Y-%m-%d')}.csv",
+            mime="text/csv",
+        )
+    with l3:
+        if st.button("🗑️ Leeren"):
+            st.session_state["alarm_log"] = []
+            st.rerun()
+
     st.dataframe(clean_rows, use_container_width=True, hide_index=True)
 else:
     st.caption(
         "Noch keine Alarme in dieser Sitzung ausgelöst – sobald ein Spiel alle Kriterien erfüllt, erscheint es hier automatisch."
     )
 html("[[/div]]")
+
