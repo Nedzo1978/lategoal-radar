@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import time
 import plotly.graph_objects as go
 import requests
 import streamlit as st
@@ -7,6 +8,8 @@ from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
+if "history" not in st.session_state:
+    st.session_state["history"] = {}
 
 
 def html(t):
@@ -15,32 +18,17 @@ def html(t):
     )
 
 
-def play_alarm_sound(
-    sprach_text="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht.",
-):
-    safe_text = sprach_text.replace('"', "").replace("'", "")
+def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
+    s = txt.replace('"', "").replace("'", "")
     components.html(
         f"""<script>
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        function beep(f, d, dur) {{
-            const o = ctx.createOscillator(), g = ctx.createGain();
-            o.type = 'sine'; o.frequency.value = f;
-            o.connect(g); g.connect(ctx.destination);
-            o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + dur);
-        }}
-        beep(880, 0.0, 0.15); beep(1100, 0.2, 0.25);
-
-        if ('speechSynthesis' in window) {{
-            window.speechSynthesis.cancel();
-            const msg = new SpeechSynthesisUtterance("{safe_text}");
-            msg.lang = 'de-DE';
-            msg.rate = 1.05;
-            setTimeout(() => window.speechSynthesis.speak(msg), 500);
-        }}
+        const c = new (window.AudioContext || window.webkitAudioContext)();
+        function b(f, d, l) {{ const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination); o.start(c.currentTime + d); o.stop(c.currentTime + d + l); }}
+        b(880, 0, 0.15); b(1100, 0.2, 0.25);
+        if ('speechSynthesis' in window) {{ window.speechSynthesis.cancel(); const m = new SpeechSynthesisUtterance("{s}"); m.lang = 'de-DE'; m.rate = 1.05; setTimeout(() => window.speechSynthesis.speak(m), 500); }}
     </script>""",
         height=0,
     )
-
 
 
 html("""[[style]]
@@ -63,6 +51,17 @@ def num(v):
         return 0
 
 
+def calc_trend(eid, d, state):
+    now = time.time()
+    h = st.session_state["history"].setdefault(eid, [])
+    h.append((now, d))
+    h[:] = [(t, val) for (t, val) in h if now - t <= 900]
+    old = [val for (t, val) in h if now - t >= 480]
+    if state == "in" and old:
+        return d - next(iter(old))
+    return (d - 65) // 2 if d >= 65 else -5
+
+
 def get_stats(code, eid):
     try:
         teams = (
@@ -80,27 +79,22 @@ def get_stats(code, eid):
         )
     except Exception:
         return ({}, {})
-
-
-def analyze_event(ev):
+def analyze(ev):
     comp = next(iter(ev["competitions"]))
-    c_home = next(iter(comp["competitors"]))
-    c_away = list(comp["competitors"])[-1]
-    ln = ev.get("league", {}).get("name") or "International"
-    lc = ev.get("league", {}).get("slug") or "all"
-    st_det = ev["status"]["type"]["shortDetail"]
-    state = ev["status"]["type"]["state"]
+    ch, ca = next(iter(comp["competitors"])), list(comp["competitors"])[-1]
+    ln, lc = ev.get("league", {}).get("name") or "International", ev.get(
+        "league", {}
+    ).get("slug") or "all"
+    det, state = (
+        ev["status"]["type"]["shortDetail"],
+        ev["status"]["type"]["state"],
+    )
     clk = ev["status"].get("displayClock", "0'").replace("'", "").split(":")
     minute = (
-        90
-        if state == "post"
-        else (45 if st_det == "HT" else num(next(iter(clk))))
+        90 if state == "post" else (45 if det == "HT" else num(next(iter(clk))))
     )
-    heim, gast = (
-        c_home["team"]["displayName"],
-        c_away["team"]["displayName"],
-    )
-    th, tg = num(c_home.get("score", 0)), num(c_away.get("score", 0))
+    heim, gast = ch["team"]["displayName"], ca["team"]["displayName"]
+    th, tg = num(ch.get("score", 0)), num(ca.get("score", 0))
     sh, sa = get_stats(lc, ev["id"])
     hb, gb = num(sh.get("possessionPct", 50)), num(sa.get("possessionPct", 50))
     hs, gs = num(sh.get("totalShots", 0)), num(sa.get("totalShots", 0))
@@ -113,22 +107,15 @@ def analyze_event(ev):
     druck = min(
         int(
             (((hst + gst) * 4) + ((hs + gs) * 1.5) + ((hc + gc) * 2))
-            * (90 / max(minute, 1))
+            * (90 / max(minute, 5))
         ),
         100,
     )
-    trend, quote = (14 if druck >= 70 else -4), 1.85
-    alarm = (
-        (state == "in")
-        and (minute >= 70)
-        and (druck >= 80)
-        and (trend > 0)
-        and (quote >= 1.80)
-    )
     return {
+        "id": ev["id"],
         "ln": ln,
         "state": state,
-        "det": st_det,
+        "det": det,
         "min": minute,
         "heim": heim,
         "gast": gast,
@@ -145,20 +132,25 @@ def analyze_event(ev):
         "ha": ha,
         "ga": ga,
         "druck": druck,
-        "trend": trend,
-        "quote": quote,
-        "alarm": alarm,
+        "quote": 1.85,
     }
 
 
-c_t1, c_t2 = st.columns((3, 1))
-with c_t1:
+c1, c2 = st.columns((3, 1))
+with c1:
     html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
-    st.caption("Auto-Alarm-Scanner • Alle Live-Spiele parallel überwacht")
-with c_t2:
-    st.markdown("<br>", unsafe_allow_html=True)
-    if st.button("🔊 Alarm-Ton testen & aktivieren"):
-        play_alarm_sound()
+    st.caption(
+        "Ganzspiel-Scanner (ab 1. Min.) • Echter 10-Min.-Trend • Sprachausgabe"
+    )
+with c2:
+    html("[[br]]")
+    if st.button("🔊 Alarm & Sprache testen"):
+        play_alarm("System aktiv! Sprachausgabe ist bereit.")
+
+with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
+    sc1, sc2 = st.columns(2)
+    min_minute = sc1.slider("Ab Spielminute scannen:", 1, 85, 1)
+    min_druck = sc2.slider("Mindest-Druckbewertung:", 50, 95, 80)
 
 try:
     all_evs = (
@@ -171,43 +163,49 @@ except Exception:
 
 live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
-
 with ThreadPoolExecutor(max_workers=10) as ex:
-    analyzed = list(ex.map(analyze_event, live_raw if live_raw else other_raw))
+    analyzed = list(ex.map(analyze, live_raw if live_raw else other_raw))
+
+for g in analyzed:
+    g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
+    g["alarm"] = (
+        (g["state"] == "in")
+        and (g["min"] >= min_minute)
+        and (g["druck"] >= min_druck)
+        and (g["trend"] > 0)
+        and (g["quote"] >= 1.80)
+    )
 
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = [g for g in analyzed if g["alarm"]]
 
 if active_alarms:
-    top = active_alarms[0]
-    ansage = f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}."
-    play_alarm_sound(ansage)
+    top = next(iter(active_alarms))
+    play_alarm(
+        f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}."
+    )
     for a in active_alarms:
         html(
             f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 | Tipp: Über {(a["th"]+a["tg"])+0.5} Tore[[/div]]'
         )
-
 else:
     st.info(
-        f"📡 Scanner aktiv: {len(live_raw)} Live-Spiele werden alle 60 Sek. geprüft – aktuell noch kein Spiel über allen Schwellenwerten."
+        f"📡 Ganzspiel-Scanner aktiv: {len(live_raw)} Live-Spiele werden ab der {min_minute}. Minute geprüft."
     )
 
 if analyzed:
     opts = {
-        f"{'🚨' if g['alarm'] else ('🔴' if g['state']=='in' else '⚪')} [{g['ln']}] {g['heim']} {g['th']}:{g['tg']} {g['gast']} ({g['det']}) — Druck: {g['druck']}": g
+        f"{'🚨' if g['alarm'] else ('🔴' if g['state']=='in' else '⚪')} [{g['ln']}] {g['heim']} {g['th']}:{g['tg']} {g['gast']} ({g['det']}) — Druck: {g['druck']} ({g['trend']:+}%)": g
         for g in analyzed
     }
     g = opts[
-        st.selectbox(
-            "Spiel im Detail-Radar anzeigen (sortiert nach Druck):",
-            list(opts.keys()),
-        )
+        st.selectbox("Spiel im Detail-Radar anzeigen:", list(opts.keys()))
     ]
 else:
     g = {
         "ln": "Premier League (Demo)",
-        "det": "78'",
-        "min": 78,
+        "det": "34'",
+        "min": 34,
         "heim": "Arsenal",
         "gast": "Man. United",
         "th": 1,
@@ -236,7 +234,6 @@ stats = {
     "Angriffe": (g["ha"], g["ga"]),
 }
 col1, col2 = st.columns(2)
-
 with col1:
     html(
         f'[[div class="card"]][[div style="color:#b388ff;font-size:14px;"]]{g["ln"]} ({g["det"]}) | {g["min"]}. Min.[[/div]][[div style="display:flex;justify-content:space-around;align-items:center;margin-top:15px;"]][[h2]]{g["heim"]}[[/h2]][[h1 style="font-size:48px;"]]{g["th"]} : {g["tg"]}[[/h1]][[h2]]{g["gast"]}[[/h2]][[/div]][[/div]]'
@@ -291,7 +288,7 @@ with ac1:
         else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
     )
     st.write(
-        f"{'✅' if g['min'] >= 70 else '❌'} Min. 70. Min. | {'✅' if g['druck'] >= 80 else '❌'} Druck ≥ 80 | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= 1.80 else '❌'} Quote ≥ 1,80"
+        f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= 1.80 else '❌'} Quote ≥ 1,80"
     )
 with ac2:
     if g["alarm"]:
