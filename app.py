@@ -89,7 +89,7 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
 
     # 2. Realistische Live-Quote nach Spielminute (falls Spiel nicht in Odds-API gelistet)
     if state != "in":
-        return 1.85
+        return 0.0
     rest_min = max(90 - minute, 8)
     prob = 1 - (0.974**rest_min)
     return max(1.22, min(round(1 / max(prob, 0.25), 2), 3.60))
@@ -355,14 +355,17 @@ html('[[div class="card"]]')
 st.subheader("🔔 Intelligenter Alarm")
 ac1, ac2 = st.columns((1.2, 1))
 with ac1:
-    html(
-        '[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]'
-        if g["alarm"]
-        else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
-    )
-    st.write(
-        f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= 1.80 else '❌'} Quote ≥ 1,80"
-    )
+       if g["state"] == "pre":
+           st.info("⏳ Spiel hat noch nicht begonnen – Live-Scan startet automatisch zum Anpfiff.")
+       else:
+           html(
+               '[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]'
+               if g["alarm"]
+               else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
+           )
+           st.write(
+               f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= 1.80 else '❌'} Quote ≥ 1,80"
+           )
 with ac2:
     if g["alarm"]:
         html(
