@@ -219,7 +219,7 @@ with c1:
 with c2:
     html("[[br]]")
     if st.button("🔊 Alarm & Sprache testen"):
-        play_alarm("System aktiv! Deutsche Sprachausgabe funktioniert.")
+        play_alarm("System aktiv! Sprachausgabe ist bereit.")
 
 with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     sc1, sc2, sc3 = st.columns(3)
@@ -275,7 +275,7 @@ for g in analyzed:
         and (g["min"] >= min_minute)
         and (g["druck"] >= min_druck)
         and (g["trend"] > 0)
-        and (g["quote"] >= 1.80)
+        and (g["quote"] >= min_quote)
     )
     if g["alarm"]:
         log_key = f"{g['id']}_{g['th']}_{g['tg']}"
@@ -414,7 +414,7 @@ with ac1:
             else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
         )
         st.write(
-            f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= 1.80 else '❌'} Quote ≥ 1,80"
+            f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= min_quote else '❌'} Quote ≥ {min_quote:.2f}"
         )
 with ac2:
     if g["alarm"]:
@@ -453,3 +453,5 @@ else:
     st.caption(
         "Noch keine Alarme in dieser Sitzung ausgelöst – sobald ein Spiel alle Kriterien erfüllt, erscheint es hier automatisch."
     )
+
+    
