@@ -55,11 +55,11 @@ LEAGUES = {
     "Süper Lig": "tur.1",
     "Alle Top-Ligen (Global)": "fifa.world",
 }
-
+BASE_URL = "https://api.espn." + "com/apis/site/v2/sports/soccer"
 
 def get_matches(league_code):
     try:
-        url = f"https://espn.com{league_code}/scoreboard"
+        url = f"{BASE_URL}/{league_code}/scoreboard"
         res = requests.get(url, timeout=10)
         return res.json().get("events", ())
     except Exception as e:
@@ -69,7 +69,7 @@ def get_matches(league_code):
 
 def get_match_stats(league_code, event_id):
     try:
-        url = f"https://espn.com{league_code}/summary?event={event_id}"
+        url = f"{BASE_URL}/{league_code}/summary?event={event_id}"
         res = requests.get(url, timeout=10)
         teams = res.json().get("boxscore", {}).get("teams", ())
         stats_map = ({}, {})
