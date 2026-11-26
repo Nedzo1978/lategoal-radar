@@ -1,18 +1,27 @@
-from curl_cffi import requests
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
-# --- HIER DEINEN KEY VON API-FOOTBALL.COM EINTRAGEN ---
+# --- HIER DEINEN RAPIDAPI-KEY EINTRAGEN ---
 API_KEY = "f3c480eb35f4a0803c47e20ad9de392a"
-HEADERS = {"x-apisports-key": API_KEY}
+HEADERS = {
+    "x-rapidapi-key": API_KEY,
+    "x-rapidapi-host": "://rapidapi.com",
+}
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 
-st.markdown(
-    """
-<style>
+
+def html(text):
+    st.markdown(
+        text.replace("[[", "<").replace("]]", ">"), unsafe_allow_html=True
+    )
+
+
+html("""
+[[style]]
     .stApp { background-color: #0b0719; color: #ffffff; }
     .card {
         background-color: #161032;
@@ -39,34 +48,33 @@ st.markdown(
         padding: 15px;
         text-align: center;
     }
-</style>
-""",
-    unsafe_allow_html=True,
-)
+[[/style]]
+""")
 
 
 def get_live_matches():
-    if API_KEY == "DEIN_API_FOOTBALL_KEY_HIER" or not API_KEY.strip():
-        st.error("❌ Bitte trage deinen Key von api-football.com in Zeile 7 ein!")
+    if API_KEY == "DEIN_RAPIDAPI_KEY_HIER" or not API_KEY.strip():
+        st.error("❌ Bitte trage deinen RapidAPI-Key in Zeile 7 ein!")
         return ()
     try:
         res = requests.get(
-            "https://api-sports.io",
+            "https://://rapidapi.com/v3/fixtures?live=all",
             headers=HEADERS,
-            impersonate="chrome",
             timeout=10,
         )
         daten = res.json()
         if daten.get("errors"):
             st.error(f"❌ API-Fehler: {daten['errors']}")
             return ()
+        if daten.get("message"):
+            st.error(f"❌ RapidAPI-Hinweis: {daten['message']}")
+            return ()
         matches = daten.get("response", ())
 
         if not matches:
             res_today = requests.get(
-                "https://api-sports.io",
+                "https://://rapidapi.com/v3/fixtures?date=2026-11-26",
                 headers=HEADERS,
-                impersonate="chrome",
                 timeout=10,
             )
             matches = res_today.json().get("response", ())
@@ -79,9 +87,8 @@ def get_live_matches():
 def get_match_stats(fixture_id):
     try:
         res = requests.get(
-            f"https://api-sports.io{fixture_id}",
+            f"https://://rapidapi.com/v3/fixtures/statistics?fixture={fixture_id}",
             headers=HEADERS,
-            impersonate="chrome",
             timeout=10,
         )
         return res.json().get("response", ())
@@ -100,10 +107,7 @@ def extract_stat(stats_list, team_idx, stat_name):
     return 0
 
 
-st.markdown(
-    "# ⚽ LateGoal Radar <span style='color:#b388ff'>2.0</span>",
-    unsafe_allow_html=True,
-)
+html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
 st.caption("Live-Analyse • Smarte Alarme • Maximale Trefferchance")
 
 live_matches = get_live_matches()
@@ -173,21 +177,18 @@ stats = {
 col1, col2 = st.columns(2)
 
 with col1:
-    st.markdown(
-        f"""
-    <div class="card">
-        <div style="color:#b388ff; font-size:14px;">{liga_info} | {minute}. Min.</div>
-        <div style="display:flex; justify-content:space-around; align-items:center; margin-top:15px;">
-            <h2>{heim_team}</h2>
-            <h1 style="font-size:48px;">{tore_heim} : {tore_gast}</h1>
-            <h2>{gast_team}</h2>
-        </div>
-    </div>
-    """,
-        unsafe_allow_html=True,
-    )
+    html(f"""
+    [[div class="card"]]
+        [[div style="color:#b388ff; font-size:14px;"]]{liga_info} | {minute}. Min.[[/div]]
+        [[div style="display:flex; justify-content:space-around; align-items:center; margin-top:15px;"]]
+            [[h2]]{heim_team}[[/h2]]
+            [[h1 style="font-size:48px;"]]{tore_heim} : {tore_gast}[[/h1]]
+            [[h2]]{gast_team}[[/h2]]
+        [[/div]]
+    [[/div]]
+    """)
 
-    st.markdown('<div class="card">', unsafe_allow_html=True)
+    html('[[div class="card"]]')
     st.subheader("📊 Druckbewertung")
     c_gauge, c_trend = st.columns((1.2, 1))
 
@@ -214,51 +215,44 @@ with col1:
         st.plotly_chart(fig, use_container_width=True)
 
     with c_trend:
-        st.markdown("<br>", unsafe_allow_html=True)
+        html("[[br]]")
         st.markdown("**📈 Drucktrend**")
         trend_text = "Steigend" if druck_trend > 0 else "Fallend"
         trend_color = "#00e676" if druck_trend > 0 else "#ff5252"
-        st.markdown(
-            f"<h2 style='color:{trend_color}; margin:0;'>{trend_text}</h2>",
-            unsafe_allow_html=True,
+        html(
+            f"[[h2 style='color:{trend_color}; margin:0;']]{trend_text}[[/h2]]"
         )
         st.write(f"**{druck_trend:+} %** (letzte 10 Min.)")
-    st.markdown("</div>", unsafe_allow_html=True)
+    html("[[/div]]")
 
 with col2:
-    st.markdown('<div class="card">', unsafe_allow_html=True)
+    html('[[div class="card"]]')
     st.subheader("👥 Teamvergleich")
-    st.markdown(
-        f"""
-    <div style="display:flex; justify-content:space-between; background: linear-gradient(90deg, #8e1b1b 50%, #4a151b 50%); padding:8px 15px; border-radius:6px; font-weight:bold; margin-bottom:15px;">
-        <span>{heim_team}</span>
-        <span>{gast_team}</span>
-    </div>
-    """,
-        unsafe_allow_html=True,
-    )
+    html(f"""
+    [[div style="display:flex; justify-content:space-between; background: linear-gradient(90deg, #8e1b1b 50%, #4a151b 50%); padding:8px 15px; border-radius:6px; font-weight:bold; margin-bottom:15px;"]]
+        [[span]]{heim_team}[[/span]]
+        [[span]]{gast_team}[[/span]]
+    [[/div]]
+    """)
 
     for label, (val_h, val_g) in stats.items():
         total = val_h + val_g if (val_h + val_g) > 0 else 1
         pct_h = int((val_h / total) * 100)
         pct_g = 100 - pct_h
-        st.markdown(
-            f"""
-        <div style="margin-bottom:12px;">
-            <div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:4px;">
-                <span><b>{val_h}</b></span>
-                <span style="color:#ccc;">{label}</span>
-                <span><b>{val_g}</b></span>
-            </div>
-            <div style="display:flex; height:8px; background:#2a214a; border-radius:4px; overflow:hidden;">
-                <div style="width:{pct_h}%; background:#ff1744;"></div>
-                <div style="width:{pct_g}%; background:#536dfe;"></div>
-            </div>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-    st.markdown("</div>", unsafe_allow_html=True)
+        html(f"""
+        [[div style="margin-bottom:12px;"]]
+            [[div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:4px;"]]
+                [[span]][[b]]{val_h}[[/b]][[/span]]
+                [[span style="color:#ccc;"]]{label}[[/span]]
+                [[span]][[b]]{val_g}[[/b]][[/span]]
+            [[/div]]
+            [[div style="display:flex; height:8px; background:#2a214a; border-radius:4px; overflow:hidden;"]]
+                [[div style="width:{pct_h}%; background:#ff1744;"]][[/div]]
+                [[div style="width:{pct_g}%; background:#536dfe;"]][[/div]]
+            [[/div]]
+        [[/div]]
+        """)
+    html("[[/div]]")
 
 alarm_aktiv = (
     (minute >= 70)
@@ -267,20 +261,17 @@ alarm_aktiv = (
     and (quote_ueber >= 1.80)
 )
 
-st.markdown('<div class="card">', unsafe_allow_html=True)
+html('[[div class="card"]]')
 st.subheader("🔔 Intelligenter Alarm")
 a_col1, a_col2 = st.columns((1.2, 1))
 
 with a_col1:
     if alarm_aktiv:
-        st.markdown(
-            '<div class="alarm-box">✅ Alarm AKTIV!</div>',
-            unsafe_allow_html=True,
-        )
+        html('[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]')
     else:
         st.warning("Warte auf erfüllte Kriterien...")
 
-    st.markdown("<br>", unsafe_allow_html=True)
+    html("[[br]]")
     st.write(f"{'✅' if minute >= 70 else '❌'} Min. 70. Spielminute")
     st.write(f"{'✅' if druck_wert >= 80 else '❌'} Druckbewertung ≥ 80")
     st.write(f"{'✅' if druck_trend > 0 else '❌'} Drucktrend steigend")
@@ -289,14 +280,11 @@ with a_col1:
 with a_col2:
     if alarm_aktiv:
         naechstes_tor_linie = (tore_heim + tore_gast) + 0.5
-        st.markdown(
-            f"""
-        <div class="bet-box">
-            <div style="color:#ffd54f; font-size:14px;">Empfohlene Wette:</div>
-            <h2 style="color:#ffd54f; margin:5px 0;">Über {naechstes_tor_linie} Tore</h2>
-            <div style="font-size:18px;">Quote: <b>{quote_ueber:.2f}</b> 📈</div>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-st.markdown("</div>", unsafe_allow_html=True)
+        html(f"""
+        [[div class="bet-box"]]
+            [[div style="color:#ffd54f; font-size:14px;"]]Empfohlene Wette:[[/div]]
+            [[h2 style="color:#ffd54f; margin:5px 0;"]]Über {naechstes_tor_linie} Tore[[/h2]]
+            [[div style="font-size:18px;"]]Quote: [[b]]{quote_ueber:.2f}[[/b]] 📈[[/div]]
+        [[/div]]
+        """)
+html("[[/div]]")
