@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import time
 import plotly.graph_objects as go
 import requests
@@ -10,6 +11,8 @@ st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 if "history" not in st.session_state:
     st.session_state["history"] = {}
+if "alarm_log" not in st.session_state:
+    st.session_state["alarm_log"] = []
 
 
 def html(t):
@@ -146,7 +149,6 @@ def analyze(ev):
         num(sa.get("totalPasses", 0)) // 10,
     )
 
-    # --- VERFEINERTE DRUCK-FORMEL ---
     sot_ges = hst + gst
     daneben = max((hs + gs) - sot_ges, 0)
     ecken_ges = hc + gc
@@ -189,7 +191,7 @@ c1, c2 = st.columns((3, 1))
 with c1:
     html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
     st.caption(
-        "Ganzspiel-Scanner (inkl. DACH & 2. Ligen) • Profi-Druckformel • Sprachausgabe"
+        "Ganzspiel-Scanner • Profi-Druckformel • Sprachausgabe • Alarm-Logbuch"
     )
 with c2:
     html("[[br]]")
@@ -239,7 +241,6 @@ live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
 with ThreadPoolExecutor(max_workers=10) as ex:
     analyzed = list(ex.map(analyze, live_raw if live_raw else other_raw))
-
 for g in analyzed:
     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
     g["quote"] = get_live_odds(
@@ -252,6 +253,26 @@ for g in analyzed:
         and (g["trend"] > 0)
         and (g["quote"] >= 1.80)
     )
+    if g["alarm"]:
+        log_key = f"{g['id']}_{g['th']}_{g['tg']}"
+        if not any(
+            item.get("_key") == log_key
+            for item in st.session_state["alarm_log"]
+        ):
+            st.session_state["alarm_log"].insert(
+                0,
+                {
+                    "_key": log_key,
+                    "Uhrzeit": datetime.now().strftime("%H:%M"),
+                    "Liga": g["ln"],
+                    "Spiel": f"{g['heim']} vs. {g['gast']}",
+                    "Stand": f"{g['th']}:{g['tg']}",
+                    "Min.": f"{g['min']}'",
+                    "Druck": f"{g['druck']}/100",
+                    "Tipp": f"Über {(g['th']+g['tg'])+0.5}",
+                    "Quote": f"{g['quote']:.2f}",
+                },
+            )
 
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = [g for g in analyzed if g["alarm"]]
@@ -378,4 +399,25 @@ with ac2:
         html(
             f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]Über {(g["th"]+g["tg"])+0.5} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[/div]]'
         )
+html("[[/div]]")
+
+html('[[div class="card"]]')
+l1, l2 = st.columns((4, 1))
+with l1:
+    st.subheader(f"📋 Alarm-Logbuch ({len(st.session_state['alarm_log'])})")
+with l2:
+    if st.session_state["alarm_log"] and st.button("🗑️ Leeren"):
+        st.session_state["alarm_log"] = []
+        st.rerun()
+
+if st.session_state["alarm_log"]:
+    clean_rows = [
+        {k: v for k, v in row.items() if k != "_key"}
+        for row in st.session_state["alarm_log"]
+    ]
+    st.dataframe(clean_rows, use_container_width=True, hide_index=True)
+else:
+    st.caption(
+        "Noch keine Alarme in dieser Sitzung ausgelöst – sobald ein Spiel alle Kriterien erfüllt, erscheint es hier automatisch."
+    )
 html("[[/div]]")
