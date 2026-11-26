@@ -100,28 +100,36 @@ with c_f:
 pool = live_evs if only_live else (live_evs + other_evs)
 
 if pool:
-    opts = {
-        f"{'🔴' if e['status']['type']['state'] == 'in' else '⚪'} [{e['_ln']}] {e['competitions']['competitors']['team']['displayName']} {e['competitions']['competitors'].get('score', '0')}:{e['competitions']['competitors'].get('score', '0')} {e['competitions']['competitors']['team']['displayName']} ({e['status']['type']['shortDetail']})": e
-        for e in pool
-    }
+    opts = {}
+    for e in pool:
+        comp = next(iter(e["competitions"]))
+        c_home = next(iter(comp["competitors"]))
+        c_away = list(comp["competitors"])[-1]
+        icon = "🔴" if e["status"]["type"]["state"] == "in" else "⚪"
+        lbl = f"{icon} [{e['_ln']}] {c_home['team']['displayName']} {c_home.get('score', '0')}:{c_away.get('score', '0')} {c_away['team']['displayName']} ({e['status']['type']['shortDetail']})"
+        opts[lbl] = e
+
     with c_s:
         ev = opts[st.selectbox("Spiel wählen:", list(opts.keys()))]
-    comp = ev["competitions"]
+    comp = next(iter(ev["competitions"]))
+    c_home = next(iter(comp["competitors"]))
+    c_away = list(comp["competitors"])[-1]
+
     liga_info = f"⚽ {ev['_ln']} ({ev['status']['type']['detail']})"
     clk = ev["status"].get("displayClock", "0'")
+    clk_clean = clk.replace("'", "").split(":")
     minute = (
         90
         if ev["status"]["type"]["state"] == "post"
-        else num(clk.split("'").split(":"))
+        else num(next(iter(clk_clean)))
     )
     heim, gast = (
-        comp["competitors"]["team"]["displayName"],
-        comp["competitors"]["team"]["displayName"],
+        c_home["team"]["displayName"],
+        c_away["team"]["displayName"],
     )
-    th, tg = num(comp["competitors"].get("score", 0)), num(
-        comp["competitors"].get("score", 0)
-    )
+    th, tg = num(c_home.get("score", 0)), num(c_away.get("score", 0))
     sh, sa = get_stats(ev["_lc"], ev["id"])
+
     hb, gb = num(sh.get("possessionPct", 50)), num(sa.get("possessionPct", 50))
     hs, gs = num(sh.get("totalShots", 0)), num(sa.get("totalShots", 0))
     hc, gc = num(sh.get("wonCorners", 0)), num(sa.get("wonCorners", 0))
