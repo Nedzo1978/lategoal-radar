@@ -268,11 +268,12 @@ for g in analyzed:
     g["quote"], g["markt"] = get_live_odds(
         g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
     )
+    trend_ok = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
     g["alarm"] = (
         (g["state"] == "in")
         and (g["min"] >= min_minute)
         and (g["druck"] >= min_druck)
-        and (g["trend"] > 0)
+        and trend_ok
         and (g["quote"] >= min_quote)
     )
     if g["alarm"]:
@@ -395,8 +396,19 @@ with col1:
         st.plotly_chart(fig, use_container_width=True)
     with ct:
         dom_txt = g.get("dom_team", "⚔️ Ausgeglichen")
+        is_up = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
+        st_txt = (
+            "Steigend"
+            if g["trend"] > 0
+            else (
+                "Stabil (Max)"
+                if (g["druck"] >= 95 and g["trend"] >= 0)
+                else "Fallend"
+            )
+        )
+        st_col = "#00e676" if is_up else "#ff5252"
         html(
-            f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{'#00e676' if g['trend'] > 0 else '#ff5252'};margin:0;']]{'Steigend' if g['trend'] > 0 else 'Fallend'}[[/h2]][[b]]{g['trend']:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
+            f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{st_col};margin:0;']]{st_txt}[[/h2]][[b]]{g['trend']:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
         )
 
 with col2:
@@ -419,13 +431,14 @@ with ac1:
             "⏳ Spiel hat noch nicht begonnen – Live-Scan startet automatisch zum Anpfiff."
         )
     else:
+        trend_check = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
         html(
             '[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]'
             if g["alarm"]
             else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
         )
         st.write(
-            f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if g['trend'] > 0 else '❌'} Trend + | {'✅' if g['quote'] >= min_quote else '❌'} Quote ≥ {min_quote:.2f}"
+            f"{'✅' if g['min'] >= min_minute else '❌'} Min. {min_minute}. Min. | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if trend_check else '❌'} Trend + | {'✅' if g['quote'] >= min_quote else '❌'} Quote ≥ {min_quote:.2f}"
         )
 with ac2:
     if g["alarm"]:
