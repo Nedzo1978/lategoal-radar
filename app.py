@@ -1,5 +1,5 @@
+from curl_cffi import requests
 import plotly.graph_objects as go
-import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
@@ -8,7 +8,6 @@ API_KEY = "f3c480eb35f4a0803c47e20ad9de392a"
 HEADERS = {"x-apisports-key": API_KEY}
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
-# Auto-Refresh alle 60 Sekunden (bei Bedarf mit '#' pausieren, um API-Abfragen zu sparen)
 st_autorefresh(interval=60000, key="datarefresh")
 
 st.markdown(
@@ -54,6 +53,7 @@ def get_live_matches():
         res = requests.get(
             "https://api-sports.io",
             headers=HEADERS,
+            impersonate="chrome",
             timeout=10,
         )
         daten = res.json()
@@ -62,11 +62,11 @@ def get_live_matches():
             return ()
         matches = daten.get("response", ())
 
-        # Falls vormittags kein Live-Spiel läuft, zeige Spiele von heute zum Testen
         if not matches:
             res_today = requests.get(
                 "https://api-sports.io",
                 headers=HEADERS,
+                impersonate="chrome",
                 timeout=10,
             )
             matches = res_today.json().get("response", ())
@@ -81,6 +81,7 @@ def get_match_stats(fixture_id):
         res = requests.get(
             f"https://api-sports.io{fixture_id}",
             headers=HEADERS,
+            impersonate="chrome",
             timeout=10,
         )
         return res.json().get("response", ())
