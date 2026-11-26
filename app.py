@@ -25,13 +25,28 @@ def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
     s = txt.replace('"', "").replace("'", "")
     components.html(
         f"""<script>
-        const c = new (window.AudioContext || window.webkitAudioContext)();
-        function b(f, d, l) {{ const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination); o.start(c.currentTime + d); o.stop(c.currentTime + d + l); }}
-        b(880, 0, 0.15); b(1100, 0.2, 0.25);
-        if ('speechSynthesis' in window) {{ window.speechSynthesis.cancel(); const m = new SpeechSynthesisUtterance("{s}"); m.lang = 'de-DE'; m.rate = 1.05; setTimeout(() => window.speechSynthesis.speak(m), 500); }}
+        const w = window.parent;
+        const Ctx = w.AudioContext || w.webkitAudioContext;
+        if (Ctx) {{
+            const c = new Ctx();
+            if (c.state === 'suspended') c.resume();
+            function b(f, d, l) {{
+                const o = c.createOscillator(), g = c.createGain();
+                o.frequency.value = f; o.connect(g); g.connect(c.destination);
+                o.start(c.currentTime + d); o.stop(c.currentTime + d + l);
+            }}
+            b(880, 0, 0.15); b(1100, 0.2, 0.25);
+        }}
+        if ('speechSynthesis' in w) {{
+            w.speechSynthesis.cancel();
+            const m = new w.SpeechSynthesisUtterance("{s}");
+            m.lang = 'de-DE'; m.rate = 1.05;
+            setTimeout(() => w.speechSynthesis.speak(m), 400);
+        }}
     </script>""",
         height=0,
     )
+
 
 
 html("""[[style]]
@@ -195,9 +210,20 @@ with c1:
         "Ganzspiel-Scanner • Profi-Druckformel • Sprachausgabe • Alarm-Logbuch"
     )
 with c2:
-    html("[[br]]")
-    if st.button("🔊 Alarm & Sprache testen"):
-        play_alarm("System aktiv! Sprachausgabe ist bereit.")
+    components.html(
+        """
+        <button onclick="
+            const c = new (window.AudioContext || window.webkitAudioContext)();
+            const o = c.createOscillator(); o.frequency.value = 950;
+            o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.2);
+            const m = new SpeechSynthesisUtterance('System aktiv! Sprachausgabe ist bereit.');
+            m.lang = 'de-DE'; window.speechSynthesis.speak(m);
+        " style="width:100%; margin-top:22px; padding:10px 14px; background:#2a1b54; color:#fff; border:1px solid #7c4dff; border-radius:8px; font-weight:bold; cursor:pointer; font-family:sans-serif;">
+            🔊 Ton & Sprache testen
+        </button>
+    """,
+        height=70,
+    )
 
 with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     sc1, sc2 = st.columns(2)
