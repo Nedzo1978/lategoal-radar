@@ -310,8 +310,9 @@ active_alarms = [g for g in analyzed if g["alarm"]]
 
 if active_alarms:
     top = next(iter(active_alarms))
+    quote_ansage = str(f"{top['quote']:.2f}").replace(".", " Punkt ")
     play_alarm(
-        f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, Quote {top['quote']}."
+        f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, Quote {quote_ansage}."
     )
     for a in active_alarms:
         html(
