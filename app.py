@@ -6,6 +6,7 @@ import struct
 import time
 from urllib.parse import quote_plus
 import wave
+from zoneinfo import ZoneInfo
 from gtts import gTTS
 import plotly.graph_objects as go
 import requests
@@ -18,6 +19,26 @@ if "history" not in st.session_state:
     st.session_state["history"] = {}
 if "alarm_log" not in st.session_state:
     st.session_state["alarm_log"] = []
+if "spoken_keys" not in st.session_state:
+    st.session_state["spoken_keys"] = set()
+if "goal_spoken" not in st.session_state:
+    st.session_state["goal_spoken"] = set()
+
+TG_TOKEN = "DEIN_TELEGRAM_BOT_TOKEN"
+TG_CHAT_ID = "DEINE_CHAT_ID"
+
+
+def send_telegram(msg):
+    if TG_TOKEN and TG_TOKEN != "DEIN_TELEGRAM_BOT_TOKEN" and TG_CHAT_ID:
+        try:
+            u = f"https://telegram.org{TG_TOKEN}/sendMessage"
+            requests.post(
+                u,
+                json={"chat_id": TG_CHAT_ID, "text": msg, "parse_mode": "HTML"},
+                timeout=4,
+            )
+        except Exception:
+            pass
 
 
 def html(t):
@@ -212,7 +233,7 @@ c1, c2 = st.columns((3, 1))
 with c1:
     html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
     st.caption(
-        "Ganzspiel-Scanner • 1. & 2. HZ Quoten • Sprachausgabe • Alarm-Logbuch"
+        "Ganzspiel-Scanner • 1. & 2. HZ Quoten • Auto-Ergebnis-Check • Telegram"
     )
 with c2:
     html("[[br]]")
@@ -265,7 +286,33 @@ with ThreadPoolExecutor(max_workers=10) as ex:
 live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
 with ThreadPoolExecutor(max_workers=10) as ex:
-    analyzed = list(ex.map(analyze, live_raw if live_raw else other_raw))
+    analyzed = list(ex.map(analyze, live_raw + other_raw))
+by_all_id = {g["id"]: g for g in analyzed}
+speech_queue = []
+
+for row in st.session_state["alarm_log"]:
+    gm = by_all_id.get(row.get("_eid"))
+    if gm:
+        akt_tore = gm["th"] + gm["tg"]
+        is_hz1 = "1. HZ" in row.get("Tipp", "")
+        if akt_tore > row.get("_tore", 0):
+            if not is_hz1 or gm["min"] <= 45 or gm["det"] == "HT":
+                row["Ergebnis"] = f"✅ Treffer ({gm['th']}:{gm['tg']})"
+                g_key = f"{row['_key']}_hit"
+                if g_key not in st.session_state["goal_spoken"]:
+                    st.session_state["goal_spoken"].add(g_key)
+                    speech_queue.append(
+                        f"Tooor! Treffer bei {gm['heim']} gegen {gm['gast']}! Neuer Stand {gm['th']} zu {gm['tg']}."
+                    )
+                    send_telegram(
+                        f"⚽🎉 <b>TOOOOR! TREFFER!</b>\n<b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\nTipp <b>{row['Tipp']}</b> hat getroffen!"
+                    )
+        elif gm["state"] == "post" or (
+            is_hz1 and (gm["min"] > 45 or gm["det"] == "HT")
+        ):
+            if "Treffer" not in row.get("Ergebnis", ""):
+                row["Ergebnis"] = f"❌ Daneben ({gm['th']}:{gm['tg']})"
+
 for g in analyzed:
     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
     g["quote"], g["markt"] = get_live_odds(
@@ -289,11 +336,14 @@ for g in analyzed:
             item.get("_key") == log_key
             for item in st.session_state["alarm_log"]
         ):
+            de_zeit = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%H:%M")
             st.session_state["alarm_log"].insert(
                 0,
                 {
                     "_key": log_key,
-                    "Uhrzeit": datetime.now().strftime("%H:%M"),
+                    "_eid": g["id"],
+                    "_tore": g["th"] + g["tg"],
+                    "Uhrzeit": de_zeit,
                     "Liga": g["ln"],
                     "Spiel": f"{g['heim']} vs. {g['gast']}",
                     "Stand": f"{g['th']}:{g['tg']}",
@@ -302,7 +352,11 @@ for g in analyzed:
                     "Dominanz": g.get("dom_team", ""),
                     "Tipp": g["markt"],
                     "Quote": f"{g['quote']:.2f}",
+                    "Ergebnis": "⏳ Läuft...",
                 },
+            )
+            send_telegram(
+                f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f})"
             )
 
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
@@ -310,10 +364,14 @@ active_alarms = [g for g in analyzed if g["alarm"]]
 
 if active_alarms:
     top = next(iter(active_alarms))
-    quote_ansage = str(f"{top['quote']:.2f}").replace(".", " Punkt ")
-    play_alarm(
-        f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, {top['markt']} Tore, Quote {quote_ansage}."
-    )
+    top_key = f"{top['id']}_{top['th']}_{top['tg']}_{top['markt']}"
+    if top_key not in st.session_state["spoken_keys"]:
+        st.session_state["spoken_keys"].add(top_key)
+        quote_ansage = str(f"{top['quote']:.2f}").replace(".", " Punkt ")
+        speech_queue.insert(
+            0,
+            f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, {top['markt']} Tore, Quote {quote_ansage}.",
+        )
     for a in active_alarms:
         html(
             f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 ({a["dom_team"]}) | Tipp: {a["markt"]} Tore (Quote: {a["quote"]:.2f})[[/div]]'
@@ -323,8 +381,11 @@ else:
         f"📡 Scanner aktiv ({len(live_raw)} Live-Spiele) | Zeitfenster: {min_minute}–{stop_hz1}' (1. HZ) & ab {max(min_minute, 46)}–{stop_hz2}' (2. HZ)"
     )
 
-if analyzed:
-    by_id = {g["id"]: g for g in analyzed}
+if speech_queue:
+    play_alarm(" ".join(speech_queue))
+display_list = [g for g in analyzed if g["state"] == "in"] or analyzed
+if display_list:
+    by_id = {g["id"]: g for g in display_list}
     ids = list(by_id.keys())
     if (
         "sel_id" not in st.session_state
@@ -465,7 +526,7 @@ with l1:
 
 if st.session_state["alarm_log"]:
     clean_rows = [
-        {k: v for k, v in row.items() if k != "_key"}
+        {k: v for k, v in row.items() if not k.startswith("_")}
         for row in st.session_state["alarm_log"]
     ]
     header = ";".join(next(iter(clean_rows)).keys())
@@ -482,6 +543,8 @@ if st.session_state["alarm_log"]:
     with l3:
         if st.button("🗑️ Leeren"):
             st.session_state["alarm_log"] = []
+            st.session_state["spoken_keys"] = set()
+            st.session_state["goal_spoken"] = set()
             st.rerun()
 
     st.dataframe(clean_rows, use_container_width=True, hide_index=True)
