@@ -1,14 +1,11 @@
+from curl_cffi import requests
 import plotly.graph_objects as go
-import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
-# --- HIER DEINEN RAPIDAPI-KEY EINTRAGEN ---
+# --- HIER DEINEN KEY VON ://api-football.com EINTRAGEN ---
 API_KEY = "f3c480eb35f4a0803c47e20ad9de392a"
-HEADERS = {
-    "x-rapidapi-key": API_KEY,
-    "x-rapidapi-host": "://rapidapi.com",
-}
+HEADERS = {"x-apisports-key": API_KEY}
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
@@ -52,48 +49,47 @@ html("""
 """)
 
 
-def get_live_matches():
-    if API_KEY == "DEIN_RAPIDAPI_KEY_HIER" or not API_KEY.strip():
-        st.error("❌ Bitte trage deinen RapidAPI-Key in Zeile 7 ein!")
-        return ()
-    try:
-        res = requests.get(
-            "https://://rapidapi.com/v3/fixtures?live=all",
-            headers=HEADERS,
-            timeout=10,
-        )
-        daten = res.json()
-        if daten.get("errors"):
-            st.error(f"❌ API-Fehler: {daten['errors']}")
-            return ()
-        if daten.get("message"):
-            st.error(f"❌ RapidAPI-Hinweis: {daten['message']}")
-            return ()
-        matches = daten.get("response", ())
-
-        if not matches:
-            res_today = requests.get(
-                "https://://rapidapi.com/v3/fixtures?date=2026-11-26",
-                headers=HEADERS,
-                timeout=10,
+def fetch_api(endpoint):
+    url = f"https://api-sports.io{endpoint}"
+    for browser in ("chrome124", "safari17_0", "edge101"):
+        try:
+            res = requests.get(
+                url, headers=HEADERS, impersonate=browser, timeout=10
             )
-            matches = res_today.json().get("response", ())
-        return matches
-    except Exception as e:
-        st.error(f"❌ Verbindungsfehler: {e}")
+            if res.status_code == 200 and res.text.strip().startswith("{"):
+                return res.json()
+        except Exception:
+            continue
+    return None
+
+
+def get_live_matches():
+    if API_KEY == "DEIN_API_FOOTBALL_KEY_HIER" or not API_KEY.strip():
+        st.error("❌ Bitte trage deinen Key von api-football.com in Zeile 7 ein!")
         return ()
+
+    daten = fetch_api("fixtures?live=all")
+    if not daten:
+        st.warning(
+            "⚠️ API-Football blockiert aktuell Cloud-Server mit Cloudflare (Status 403). Nutze den Demo-Modus unten oder starte die App lokal zu Hause im eigenen WLAN."
+        )
+        return ()
+
+    if daten.get("errors"):
+        st.error(f"❌ API-Fehler: {daten['errors']}")
+        return ()
+
+    matches = daten.get("response", ())
+    if not matches:
+        daten_today = fetch_api("fixtures?date=2026-11-26")
+        if daten_today:
+            matches = daten_today.get("response", ())
+    return matches
 
 
 def get_match_stats(fixture_id):
-    try:
-        res = requests.get(
-            f"https://://rapidapi.com/v3/fixtures/statistics?fixture={fixture_id}",
-            headers=HEADERS,
-            timeout=10,
-        )
-        return res.json().get("response", ())
-    except Exception:
-        return ()
+    daten = fetch_api(f"fixtures/statistics?fixture={fixture_id}")
+    return daten.get("response", ()) if daten else ()
 
 
 def extract_stat(stats_list, team_idx, stat_name):
