@@ -79,6 +79,8 @@ def get_stats(code, eid):
         )
     except Exception:
         return ({}, {})
+
+
 def analyze(ev):
     comp = next(iter(ev["competitions"]))
     ch, ca = next(iter(comp["competitors"])), list(comp["competitors"])[-1]
@@ -132,7 +134,6 @@ def analyze(ev):
         "ha": ha,
         "ga": ga,
         "druck": druck,
-        "quote": 1.85,
     }
 
 
@@ -140,7 +141,7 @@ c1, c2 = st.columns((3, 1))
 with c1:
     html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
     st.caption(
-        "Ganzspiel-Scanner (ab 1. Min.) • Echter 10-Min.-Trend • Sprachausgabe"
+        "Ganzspiel-Scanner (inkl. DACH & 2. Ligen) • Live-Quoten • Sprachausgabe"
     )
 with c2:
     html("[[br]]")
@@ -152,14 +153,39 @@ with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     min_minute = sc1.slider("Ab Spielminute scannen:", 1, 85, 1)
     min_druck = sc2.slider("Mindest-Druckbewertung:", 50, 95, 80)
 
-try:
-    all_evs = (
-        requests.get(f"{BASE_URL}/all/scoreboard", timeout=10)
-        .json()
-        .get("events", ())
-    )
-except Exception:
-    all_evs = ()
+EXTRA_LEAGUES = (
+    "all",
+    "ger.2",
+    "ger.3",
+    "aut.1",
+    "sui.1",
+    "eng.2",
+    "ita.2",
+    "esp.2",
+    "tur.1",
+    "ned.1",
+)
+
+
+def fetch_board(code):
+    try:
+        return (
+            requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6)
+            .json()
+            .get("events", ())
+        )
+    except Exception:
+        return ()
+
+
+seen_ids = set()
+all_evs = []
+with ThreadPoolExecutor(max_workers=10) as ex:
+    for board in ex.map(fetch_board, EXTRA_LEAGUES):
+        for ev in board:
+            if ev["id"] not in seen_ids:
+                seen_ids.add(ev["id"])
+                all_evs.append(ev)
 
 live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
@@ -168,13 +194,16 @@ with ThreadPoolExecutor(max_workers=10) as ex:
 
 for g in analyzed:
     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
-    g["alarm"] = (
+    is_hot = (
         (g["state"] == "in")
         and (g["min"] >= min_minute)
         and (g["druck"] >= min_druck)
         and (g["trend"] > 0)
-        and (g["quote"] >= 1.80)
     )
+    g["quote"] = get_live_odds(
+        g["heim"], g["gast"], g["min"], g["th"] + g["tg"], is_hot
+    )
+    g["alarm"] = is_hot and (g["quote"] >= 1.80)
 
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = [g for g in analyzed if g["alarm"]]
@@ -182,11 +211,11 @@ active_alarms = [g for g in analyzed if g["alarm"]]
 if active_alarms:
     top = next(iter(active_alarms))
     play_alarm(
-        f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}."
+        f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, Quote {top['quote']}."
     )
     for a in active_alarms:
         html(
-            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 | Tipp: Über {(a["th"]+a["tg"])+0.5} Tore[[/div]]'
+            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 | Tipp: Über {(a["th"]+a["tg"])+0.5} Tore (Quote: {a["quote"]:.2f})[[/div]]'
         )
 else:
     st.info(
