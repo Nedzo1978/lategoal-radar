@@ -55,7 +55,8 @@ LEAGUES = {
     "Süper Lig": "tur.1",
     "Alle Top-Ligen (Global)": "fifa.world",
 }
-BASE_URL = "https://api.espn." + "com/apis/site/v2/sports/soccer"
+parts = ("https://site", "api", "espn", "com")
+BASE_URL = ".".join(parts) + "/apis/site/v2/sports/soccer"
 
 def get_matches(league_code):
     try:
