@@ -1,11 +1,7 @@
-from curl_cffi import requests
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
-
-# --- HIER DEINEN KEY VON ://api-football.com EINTRAGEN ---
-API_KEY = "f3c480eb35f4a0803c47e20ad9de392a"
-HEADERS = {"x-apisports-key": API_KEY}
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
@@ -48,95 +44,103 @@ html("""
 [[/style]]
 """)
 
-
-def fetch_api(endpoint):
-    url = f"https://api-sports.io{endpoint}"
-    for browser in ("chrome124", "safari17_0", "edge101"):
-        try:
-            res = requests.get(
-                url, headers=HEADERS, impersonate=browser, timeout=10
-            )
-            if res.status_code == 200 and res.text.strip().startswith("{"):
-                return res.json()
-        except Exception:
-            continue
-    return None
+LEAGUES = {
+    "Champions League": "uefa.champions",
+    "Europa League": "uefa.europa",
+    "Bundesliga": "ger.1",
+    "Premier League": "eng.1",
+    "LaLiga": "esp.1",
+    "Serie A": "ita.1",
+    "Ligue 1": "fra.1",
+    "Süper Lig": "tur.1",
+    "Alle Top-Ligen (Global)": "fifa.world",
+}
 
 
-def get_live_matches():
-    if API_KEY == "DEIN_API_FOOTBALL_KEY_HIER" or not API_KEY.strip():
-        st.error("❌ Bitte trage deinen Key von api-football.com in Zeile 7 ein!")
-        return ()
-
-    daten = fetch_api("fixtures?live=all")
-    if not daten:
-        st.warning(
-            "⚠️ API-Football blockiert aktuell Cloud-Server mit Cloudflare (Status 403). Nutze den Demo-Modus unten oder starte die App lokal zu Hause im eigenen WLAN."
-        )
-        return ()
-
-    if daten.get("errors"):
-        st.error(f"❌ API-Fehler: {daten['errors']}")
-        return ()
-
-    matches = daten.get("response", ())
-    if not matches:
-        daten_today = fetch_api("fixtures?date=2026-11-26")
-        if daten_today:
-            matches = daten_today.get("response", ())
-    return matches
-
-
-def get_match_stats(fixture_id):
-    daten = fetch_api(f"fixtures/statistics?fixture={fixture_id}")
-    return daten.get("response", ()) if daten else ()
-
-
-def extract_stat(stats_list, team_idx, stat_name):
+def get_matches(league_code):
     try:
-        for item in stats_list[team_idx]["statistics"]:
-            if item["type"] == stat_name and item["value"] is not None:
-                val = str(item["value"]).replace("%", "")
-                return int(val)
+        url = f"https://espn.com{league_code}/scoreboard"
+        res = requests.get(url, timeout=10)
+        return res.json().get("events", ())
+    except Exception as e:
+        st.error(f"❌ Verbindungsfehler: {e}")
+        return ()
+
+
+def get_match_stats(league_code, event_id):
+    try:
+        url = f"https://espn.com{league_code}/summary?event={event_id}"
+        res = requests.get(url, timeout=10)
+        teams = res.json().get("boxscore", {}).get("teams", ())
+        stats_map = ({}, {})
+        for idx in (0, 1):
+            for item in teams[idx].get("statistics", ()):
+                stats_map[idx][item["name"]] = item.get("displayValue", "0")
+        return stats_map
     except Exception:
-        pass
-    return 0
+        return ({}, {})
+
+
+def to_int(val):
+    try:
+        return int(float(str(val).replace("%", "").strip()))
+    except Exception:
+        return 0
 
 
 html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
 st.caption("Live-Analyse • Smarte Alarme • Maximale Trefferchance")
 
-live_matches = get_live_matches()
-
-if live_matches:
-    match_options = {
-        f"{m['league']['country']} – {m['league']['name']} | {m['teams']['home']['name']} vs. {m['teams']['away']['name']} ({m['fixture']['status']['elapsed'] or 0}. Min.)": m
-        for m in live_matches
-    }
-    selected_label = st.selectbox(
-        "🟢 Spiel auswählen:", list(match_options.keys())
+c_sel1, c_sel2 = st.columns((1, 2))
+with c_sel1:
+    selected_league_name = st.selectbox(
+        "🏆 Wettbewerb:", list(LEAGUES.keys()), index=2
     )
-    match = match_options[selected_label]
+league_code = LEAGUES[selected_league_name]
 
-    fixture_id = match["fixture"]["id"]
-    liga_info = f"{match['league']['country']} – {match['league']['name']}"
-    minute = match["fixture"]["status"]["elapsed"] or 0
-    heim_team = match["teams"]["home"]["name"]
-    gast_team = match["teams"]["away"]["name"]
-    tore_heim = match["goals"]["home"] or 0
-    tore_gast = match["goals"]["away"] or 0
+events = get_matches(league_code)
 
-    raw_stats = get_match_stats(fixture_id)
-    h_ball = extract_stat(raw_stats, 0, "Ball Possession")
-    g_ball = extract_stat(raw_stats, 1, "Ball Possession")
-    h_shots = extract_stat(raw_stats, 0, "Total Shots")
-    g_shots = extract_stat(raw_stats, 1, "Total Shots")
-    h_sot = extract_stat(raw_stats, 0, "Shots on Goal")
-    g_sot = extract_stat(raw_stats, 1, "Shots on Goal")
-    h_corners = extract_stat(raw_stats, 0, "Corner Kicks")
-    g_corners = extract_stat(raw_stats, 1, "Corner Kicks")
-    h_attacks = extract_stat(raw_stats, 0, "Dangerous Attacks")
-    g_attacks = extract_stat(raw_stats, 1, "Dangerous Attacks")
+if events:
+    match_options = {}
+    for ev in events:
+        comp = ev["competitions"][0]
+        home = comp["competitors"][0]["team"]["displayName"]
+        away = comp["competitors"][1]["team"]["displayName"]
+        status_txt = ev["status"]["type"]["shortDetail"]
+        label = f"{home} vs. {away} ({status_txt})"
+        match_options[label] = ev
+
+    with c_sel2:
+        selected_label = st.selectbox(
+            "🟢 Spiel auswählen:", list(match_options.keys())
+        )
+    ev = match_options[selected_label]
+    comp = ev["competitions"][0]
+
+    event_id = ev["id"]
+    liga_info = f"⚽ {selected_league_name} ({ev['status']['type']['detail']})"
+    clock_str = ev["status"].get("displayClock", "0'")
+    minute = to_int(clock_str.split("'")[0].split(":")[0])
+    if ev["status"]["type"]["state"] == "post":
+        minute = 90
+
+    heim_team = comp["competitors"][0]["team"]["displayName"]
+    gast_team = comp["competitors"][1]["team"]["displayName"]
+    tore_heim = to_int(comp["competitors"][0].get("score", 0))
+    tore_gast = to_int(comp["competitors"][1].get("score", 0))
+
+    s_home, s_away = get_match_stats(league_code, event_id)
+
+    h_ball = to_int(s_home.get("possessionPct", 50))
+    g_ball = to_int(s_away.get("possessionPct", 50))
+    h_shots = to_int(s_home.get("totalShots", 0))
+    g_shots = to_int(s_away.get("totalShots", 0))
+    h_sot = to_int(s_home.get("shotsOnTarget", 0))
+    g_sot = to_int(s_away.get("shotsOnTarget", 0))
+    h_corners = to_int(s_home.get("wonCorners", 0))
+    g_corners = to_int(s_away.get("wonCorners", 0))
+    h_attacks = to_int(s_home.get("totalPasses", 0)) // 10
+    g_attacks = to_int(s_away.get("totalPasses", 0)) // 10
 
     roh_punkte = (
         ((h_sot + g_sot) * 4)
@@ -145,10 +149,12 @@ if live_matches:
     )
     faktor = 90 / max(minute, 1)
     druck_wert = min(int(roh_punkte * faktor), 100)
-    druck_trend = 12 if druck_wert >= 70 else -5
+    druck_trend = 14 if druck_wert >= 70 else -4
     quote_ueber = 1.85
 else:
-    st.info("ℹ️ Demo-Modus aktiv.")
+    st.info(
+        "ℹ️ Aktuell kein Spiel in dieser Liga gelistet – wähle oben einen anderen Wettbewerb (z. B. Champions League oder Europa League)."
+    )
     liga_info = "🏴󠁧󠁢󠁥󠁮󠁧󠁿 England – Premier League"
     minute = 78
     heim_team, gast_team = "Arsenal", "Man. United"
@@ -167,7 +173,7 @@ stats = {
     "Torschüsse": (h_shots, g_shots),
     "Ecken": (h_corners, g_corners),
     "Schüsse aufs Tor": (h_sot, g_sot),
-    "Gefährliche Angriffe": (h_attacks, g_attacks),
+    "Angriffs-Aktionen": (h_attacks, g_attacks),
 }
 
 col1, col2 = st.columns(2)
