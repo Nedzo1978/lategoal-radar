@@ -450,7 +450,7 @@ with ac2:
         such_team = quote_plus(g["heim"])
         b_domain = ".".join(("https://www", "betano", "de"))
         b365_domain = ".".join(("https://www", "bet365", "de"))
-        betano_url = f"{b_domain}/live/fussball/?q={such_team}"
+        betano_url = f"{b_domain}/live/"
         bet365_url = f"{b365_domain}/#/IP/B1"
         html(
             f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]Über {(g["th"]+g["tg"])+0.5} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[br]][[br]][[a href="{betano_url}" target="_blank" style="display:inline-block;background:#ff5722;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;margin-right:8px;"]]🟠 Betano öffnen[[/a]][[a href="{bet365_url}" target="_blank" style="display:inline-block;background:#007b5e;color:#ffd54f;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;"]]🟢 Bet365 öffnen[[/a]][[/div]]'
