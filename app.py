@@ -111,8 +111,7 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
             pass
     if state != "in":
         return 0.0
-    # Realistische Restzeit inkl. ca. 5 Min. Nachspielzeit + Druck-Einfluss
-        zusatz_min = 2 if tore_gesamt >= 4 else 0
+    zusatz_min = 2 if tore_gesamt >= 4 else 0
     rest_min = max((95 + zusatz_min) - minute, 4)
     tor_rate = (
         0.032 + (0.008 if minute >= 70 else 0.0) + (min(tore_gesamt, 6) * 0.002)
@@ -120,6 +119,7 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
     prob = 1 - ((1 - tor_rate) ** rest_min)
     quote = 1 / max(prob * 1.06, 0.25)
     return max(1.12, min(round(quote, 2), 4.50))
+
 
 
 
