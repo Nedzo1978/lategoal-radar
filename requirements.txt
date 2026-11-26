@@ -2,4 +2,4 @@ streamlit
 plotly
 streamlit-autorefresh
 requests
-curl_cffi
+
