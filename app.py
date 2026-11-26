@@ -15,20 +15,32 @@ def html(t):
     )
 
 
-def play_alarm_sound():
+def play_alarm_sound(
+    sprach_text="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht.",
+):
+    safe_text = sprach_text.replace('"', "").replace("'", "")
     components.html(
-        """<script>
+        f"""<script>
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        function beep(f, d, dur) {
+        function beep(f, d, dur) {{
             const o = ctx.createOscillator(), g = ctx.createGain();
             o.type = 'sine'; o.frequency.value = f;
             o.connect(g); g.connect(ctx.destination);
             o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + dur);
-        }
+        }}
         beep(880, 0.0, 0.15); beep(1100, 0.2, 0.25);
+
+        if ('speechSynthesis' in window) {{
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance("{safe_text}");
+            msg.lang = 'de-DE';
+            msg.rate = 1.05;
+            setTimeout(() => window.speechSynthesis.speak(msg), 500);
+        }}
     </script>""",
         height=0,
     )
+
 
 
 html("""[[style]]
@@ -167,11 +179,14 @@ analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = [g for g in analyzed if g["alarm"]]
 
 if active_alarms:
-    play_alarm_sound()
+    top = active_alarms[0]
+    ansage = f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}."
+    play_alarm_sound(ansage)
     for a in active_alarms:
         html(
             f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 | Tipp: Über {(a["th"]+a["tg"])+0.5} Tore[[/div]]'
         )
+
 else:
     st.info(
         f"📡 Scanner aktiv: {len(live_raw)} Live-Spiele werden alle 60 Sek. geprüft – aktuell noch kein Spiel über allen Schwellenwerten."
