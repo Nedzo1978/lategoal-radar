@@ -222,9 +222,10 @@ with c2:
         play_alarm("System aktiv! Deutsche Sprachausgabe funktioniert.")
 
 with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
-    sc1, sc2 = st.columns(2)
+    sc1, sc2, sc3 = st.columns(3)
     min_minute = sc1.slider("Ab Spielminute scannen:", 1, 85, 1)
     min_druck = sc2.slider("Mindest-Druckbewertung:", 50, 95, 80)
+    min_quote = sc3.slider("Mindest-Quote:", 1.10, 2.50, 1.50, step=0.05)
 
 EXTRA_LEAGUES = (
     "all",
