@@ -67,7 +67,6 @@ BASE_URL = (
     ".".join(("https://site", "api", "espn", "com"))
     + "/apis/site/v2/sports/soccer"
 )
-ODDS_API_KEY = "DEIN_ODDS_API_KEY_HIER"
 
 
 def num(v):
@@ -77,40 +76,19 @@ def num(v):
         return 0
 
 
-@st.cache_data(ttl=180)
-def fetch_odds_cached(api_key):
-    u = (
-        ".".join(("https://api", "the-odds-api", "com"))
-        + f"/v4/sports/soccer/odds/?apiKey={api_key}&regions=eu&markets=totals"
-    )
-    res = requests.get(u, timeout=8)
-    return res.json() if res.status_code == 200 else ()
-
-
 def get_live_odds(heim, gast, minute, tore_gesamt, state):
-    if ODDS_API_KEY and ODDS_API_KEY != "DEIN_ODDS_API_KEY_HIER":
-        try:
-            games = fetch_odds_cached(ODDS_API_KEY)
-            h_short = heim.lower().split()[-1]
-            a_short = gast.lower().split()[-1]
-            for gm in games:
-                ht = gm.get("home_team", "").lower()
-                at = gm.get("away_team", "").lower()
-                if h_short in ht or a_short in at:
-                    for bm in gm.get("bookmakers", ()):
-                        for mk in bm.get("markets", ()):
-                            if mk.get("key") == "totals":
-                                for out in mk.get("outcomes", ()):
-                                    if (
-                                        out.get("name") == "Over"
-                                        and out.get("point")
-                                        == tore_gesamt + 0.5
-                                    ):
-                                        return float(out.get("price", 1.85))
-        except Exception:
-            pass
     if state != "in":
-        return 0.0
+        return 0.0, ""
+    if minute <= 43:
+        rest_hz = max(47 - minute, 3)
+        tor_rate = 0.030 + (min(tore_gesamt, 4) * 0.002)
+        prob = 1 - ((1 - tor_rate) ** rest_hz)
+        quote = 1 / max(prob * 1.06, 0.25)
+        return (
+            max(1.25, min(round(quote, 2), 4.50)),
+            f"1. HZ Über {tore_gesamt + 0.5}",
+        )
+
     zusatz_min = 2 if tore_gesamt >= 4 else 0
     rest_min = max((95 + zusatz_min) - minute, 4)
     tor_rate = (
@@ -118,7 +96,10 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
     )
     prob = 1 - ((1 - tor_rate) ** rest_min)
     quote = 1 / max(prob * 1.06, 0.25)
-    return max(1.12, min(round(quote, 2), 4.50))
+    return (
+        max(1.12, min(round(quote, 2), 4.50)),
+        f"Über {tore_gesamt + 0.5}",
+    )
 
 
 def calc_trend(eid, d, state):
@@ -130,6 +111,7 @@ def calc_trend(eid, d, state):
     if state == "in" and old:
         return d - next(iter(old))
     return max((d - 60) // 2, 4) if d >= 60 else -4
+
 def get_stats(code, eid):
     try:
         teams = (
@@ -284,9 +266,7 @@ with ThreadPoolExecutor(max_workers=10) as ex:
     analyzed = list(ex.map(analyze, live_raw if live_raw else other_raw))
 for g in analyzed:
     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
-    g["quote"] = get_live_odds(
-        g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
-    )
+    g["quote"], g["markt"] = get_live_odds(...)
     g["alarm"] = (
         (g["state"] == "in")
         and (g["min"] >= min_minute)
