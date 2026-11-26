@@ -4,11 +4,11 @@ import io
 import math
 import struct
 import time
+from urllib.parse import quote_plus
 import wave
 from gtts import gTTS
 import plotly.graph_objects as go
 import requests
-from urllib.parse import quote_plus
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
@@ -67,7 +67,6 @@ BASE_URL = (
     ".".join(("https://site", "api", "espn", "com"))
     + "/apis/site/v2/sports/soccer"
 )
-# --- HIER DEINEN KEY VON THE-ODDS-API.COM EINTRAGEN ---
 ODDS_API_KEY = "DEIN_ODDS_API_KEY_HIER"
 
 
@@ -122,8 +121,6 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
     return max(1.12, min(round(quote, 2), 4.50))
 
 
-
-
 def calc_trend(eid, d, state):
     now = time.time()
     h = st.session_state["history"].setdefault(eid, [])
@@ -133,8 +130,6 @@ def calc_trend(eid, d, state):
     if state == "in" and old:
         return d - next(iter(old))
     return max((d - 60) // 2, 4) if d >= 60 else -4
-
-
 def get_stats(code, eid):
     try:
         teams = (
@@ -194,6 +189,19 @@ def analyze(ev):
     bonus = 8 if max(hb, gb) >= 65 else 0
     druck = min(int((tempo * 55 * faktor) + bonus), 100)
 
+    h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2)
+    g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2)
+    h_dom = int((h_pwr / max(h_pwr + g_pwr, 1)) * 100)
+    dom_team = (
+        f"🔥 {heim} ({h_dom}%)"
+        if h_dom >= 60
+        else (
+            f"🔥 {gast} ({100-h_dom}%)"
+            if h_dom <= 40
+            else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)"
+        )
+    )
+
     return {
         "id": ev["id"],
         "ln": ln,
@@ -215,6 +223,7 @@ def analyze(ev):
         "ha": ha,
         "ga": ga,
         "druck": druck,
+        "dom_team": dom_team,
     }
 
 
@@ -231,9 +240,9 @@ with c2:
 
 with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     sc1, sc2, sc3 = st.columns(3)
-    min_minute = sc1.slider("Ab Spielminute scannen:", 1, 85, 1)
-    min_druck = sc2.slider("Mindest-Druckbewertung:", 50, 95, 80)
-    min_quote = sc3.slider("Mindest-Quote:", 1.10, 2.50, 1.50, step=0.05)
+    min_minute = sc1.slider("Ab Spielminute scannen:", 1, 85, 20)
+    min_druck = sc2.slider("Mindest-Druckbewertung:", 50, 95, 72)
+    min_quote = sc3.slider("Mindest-Quote:", 1.10, 2.50, 1.45, step=0.05)
 
 EXTRA_LEAGUES = (
     "all",
@@ -301,6 +310,7 @@ for g in analyzed:
                     "Stand": f"{g['th']}:{g['tg']}",
                     "Min.": f"{g['min']}'",
                     "Druck": f"{g['druck']}/100",
+                    "Dominanz": g.get("dom_team", ""),
                     "Tipp": f"Über {(g['th']+g['tg'])+0.5}",
                     "Quote": f"{g['quote']:.2f}",
                 },
@@ -317,7 +327,7 @@ if active_alarms:
     )
     for a in active_alarms:
         html(
-            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 | Tipp: Über {(a["th"]+a["tg"])+0.5} Tore (Quote: {a["quote"]:.2f})[[/div]]'
+            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 ({a["dom_team"]}) | Tipp: Über {(a["th"]+a["tg"])+0.5} Tore (Quote: {a["quote"]:.2f})[[/div]]'
         )
 else:
     st.info(
@@ -364,6 +374,7 @@ else:
         "quote": 1.85,
         "alarm": True,
         "state": "in",
+        "dom_team": "🔥 Arsenal (68%)",
     }
 
 stats = {
@@ -401,8 +412,9 @@ with col1:
         )
         st.plotly_chart(fig, use_container_width=True)
     with ct:
+        dom_txt = g.get("dom_team", "⚔️ Ausgeglichen")
         html(
-            f"[[br]][[b]]📈 Drucktrend[[/b]][[h2 style='color:{'#00e676' if g['trend'] > 0 else '#ff5252'};margin:0;']]{'Steigend' if g['trend'] > 0 else 'Fallend'}[[/h2]][[b]]{g['trend']:+} %[[/b]] (letzte 10 Min.)"
+            f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{'#00e676' if g['trend'] > 0 else '#ff5252'};margin:0;']]{'Steigend' if g['trend'] > 0 else 'Fallend'}[[/h2]][[b]]{g['trend']:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
         )
 
 with col2:
@@ -436,10 +448,10 @@ with ac1:
 with ac2:
     if g["alarm"]:
         such_team = quote_plus(g["heim"])
-        betano_url = (
-            "https://www." + "betano.de/live/fussball/?q=" + such_team
-        )
-        bet365_url = "https://www." + "bet365.de/#/IP/B1"
+        b_domain = ".".join(("https://www", "betano", "de"))
+        b365_domain = ".".join(("https://www", "bet365", "de"))
+        betano_url = f"{b_domain}/live/fussball/?q={such_team}"
+        bet365_url = f"{b365_domain}/#/IP/B1"
         html(
             f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]Über {(g["th"]+g["tg"])+0.5} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[br]][[br]][[a href="{betano_url}" target="_blank" style="display:inline-block;background:#ff5722;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;margin-right:8px;"]]🟠 Betano öffnen[[/a]][[a href="{bet365_url}" target="_blank" style="display:inline-block;background:#007b5e;color:#ffd54f;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;"]]🟢 Bet365 öffnen[[/a]][[/div]]'
         )
@@ -475,5 +487,3 @@ else:
     st.caption(
         "Noch keine Alarme in dieser Sitzung ausgelöst – sobald ein Spiel alle Kriterien erfüllt, erscheint es hier automatisch."
     )
-
-    
