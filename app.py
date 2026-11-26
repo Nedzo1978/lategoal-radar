@@ -1,4 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
 import plotly.graph_objects as go
 import requests
 import streamlit as st
@@ -21,18 +20,6 @@ html("""[[style]]
 .bet-box { background-color: #2b2310; border: 2px solid #ffd54f; border-radius: 10px; padding: 15px; text-align: center; }
 [[/style]]""")
 
-LEAGUES = {
-    "Champions League": "uefa.champions",
-    "Europa League": "uefa.europa",
-    "Conference League": "uefa.europa.conf",
-    "Bundesliga": "ger.1",
-    "2. Bundesliga": "ger.2",
-    "Premier League": "eng.1",
-    "LaLiga": "esp.1",
-    "Serie A": "ita.1",
-    "Ligue 1": "fra.1",
-    "Süper Lig": "tur.1",
-}
 BASE_URL = (
     ".".join(("https://site", "api", "espn", "com"))
     + "/apis/site/v2/sports/soccer"
@@ -81,10 +68,8 @@ html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
 st.caption("Weltweiter Live-Scanner • Smarte Alarme • Maximale Trefferchance")
 
 all_evs = fetch_all_world_games()
-
 live_evs = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_evs = [e for e in all_evs if e["status"]["type"]["state"] != "in"]
-
 
 c_f, c_s = st.columns((1, 2.5))
 with c_f:
@@ -111,20 +96,22 @@ if pool:
     c_away = list(comp["competitors"])[-1]
 
     liga_info = f"⚽ {ev['_ln']} ({ev['status']['type']['detail']})"
-    clk = ev["status"].get("displayClock", "0'")
-    clk_clean = clk.replace("'", "").split(":")
-    minute = (
-        90
-        if ev["status"]["type"]["state"] == "post"
-        else num(next(iter(clk_clean)))
-    )
+    st_detail = ev["status"]["type"]["shortDetail"]
+    clk_clean = ev["status"].get("displayClock", "0'").replace("'", "").split(":")
+
+    if ev["status"]["type"]["state"] == "post":
+        minute = 90
+    elif st_detail == "HT":
+        minute = 45
+    else:
+        minute = num(next(iter(clk_clean)))
+
     heim, gast = (
         c_home["team"]["displayName"],
         c_away["team"]["displayName"],
     )
     th, tg = num(c_home.get("score", 0)), num(c_away.get("score", 0))
     sh, sa = get_stats(ev["_lc"], ev["id"])
-
     hb, gb = num(sh.get("possessionPct", 50)), num(sa.get("possessionPct", 50))
     hs, gs = num(sh.get("totalShots", 0)), num(sa.get("totalShots", 0))
     hc, gc = num(sh.get("wonCorners", 0)), num(sa.get("wonCorners", 0))
