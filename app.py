@@ -80,8 +80,8 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
     if state != "in":
         return 0.0, ""
     if minute <= 43:
-        rest_hz = max(47 - minute, 3)
-        tor_rate = 0.030 + (min(tore_gesamt, 4) * 0.002)
+        rest_hz = max(48 - minute, 3)
+        tor_rate = 0.036 + (min(tore_gesamt, 4) * 0.002)
         prob = 1 - ((1 - tor_rate) ** rest_hz)
         quote = 1 / max(prob * 1.06, 0.25)
         return (
