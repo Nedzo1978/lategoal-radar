@@ -260,7 +260,16 @@ EXTRA_LEAGUES = (
     "esp.2",
     "tur.1",
     "ned.1",
+    "ned.2",
+    "bel.1",
+    "cze.1",
+    "aus.1",
+    "jpn.1",
+    "chn.1",
+    "bra.1",
+    "arg.1",
 )
+
 
 
 def fetch_board(code):
