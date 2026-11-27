@@ -77,6 +77,7 @@ def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
 
 html("""[[style]]
 .stApp { background-color: #0b0719; color: #fff; }
+[data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }
 .stButton > button, .stDownloadButton > button { background-color: #2a1b54 !important; color: #ffffff !important; border: 1px solid #7c4dff !important; }
 .card { background-color: #161032; border: 1px solid #4c2a85; border-radius: 12px; padding: 20px; margin-bottom: 15px; }
 .alarm-box { background-color: #0d3b26; border: 2px solid #00e676; border-radius: 10px; padding: 15px; text-align: center; color: #00e676; font-size: 20px; font-weight: bold; }
