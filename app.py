@@ -381,10 +381,16 @@ for row in st.session_state["alarm_log"]:
                     send_telegram(
                         f"⚽🎉 <b>TOOOOR! TREFFER!</b>\n<b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\nTipp <b>{row['Tipp']}</b> hat getroffen!"
                     )
-        elif gm["state"] == "post" or (
-            is_hz1 and (gm["min"] > 45 or gm["det"] == "HT")
-        ):
-            if "Treffer" not in row.get("Ergebnis", ""):
+        else:  # 8 Leerzeichen (genau unter 'if akt_tore')
+            if "Treffer" in row.get("Ergebnis", ""):  # 12 Leerzeichen
+                row["Ergebnis"] = "⏳ Läuft..."  # 16 Leerzeichen
+                speech_queue.append(  # 16 Leerzeichen
+                    f"Tor aberkannt! Spielstand bei {gm['heim']} gegen {gm['gast']} wieder {gm['th']} zu {gm['tg']}."
+                )
+            
+            if gm["state"] == "post" or (  # 12 Leerzeichen
+                is_hz1 and (gm["min"] > 45 or gm["det"] == "HT")
+            ):
                 row["Ergebnis"] = f"❌ Daneben ({gm['th']}:{gm['tg']})"
 
 for g in analyzed:
