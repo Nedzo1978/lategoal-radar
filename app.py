@@ -266,6 +266,8 @@ EXTRA_LEAGUES = (
     "ned.2",
     "bel.1",
     "cze.1",
+    "rou.1",
+    "ksa.1",
     "aus.1",
     "jpn.1",
     "chn.1",
