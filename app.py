@@ -434,7 +434,7 @@ for g in analyzed:
             send_telegram(
                 f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f})"
             )
-
+            st.session_state["sel_id"] = g["id"]
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = [g for g in analyzed if g["alarm"]]
 
