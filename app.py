@@ -154,9 +154,9 @@ def get_stats(code, eid):
 def analyze(ev):
     comp = next(iter(ev["competitions"]))
     ch, ca = next(iter(comp["competitors"])), list(comp["competitors"])[-1]
-    ln, lc = ev.get("league", {}).get("name") or "International", ev.get(
-        "league", {}
-    ).get("slug") or "all"
+    ln, lc = ev.get("_liga_label") or ev.get("league", {}).get(
+        "name"
+    ) or "International", ev.get("league", {}).get("slug") or "all"
     det, state = (
         ev["status"]["type"]["shortDetail"],
         ev["status"]["type"]["state"],
@@ -252,53 +252,67 @@ with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
         "Nur knappe Spielstände (max. 1 Tor Unterschied)", value=True
     )
 
-EXTRA_LEAGUES = (
-    "all",
-    "ger.2",
-    "ger.3",
-    "aut.1",
-    "sui.1",
-    "eng.2",
-    "ita.2",
-    "esp.2",
-    "tur.1",
-    "ned.1",
-    "ned.2",
-    "bel.1",
-    "cze.1",
-    "rou.1",
-    "ksa.1",
-    "aus.1",
-    "jpn.1",
-    "chn.1",
-    "bra.1",
-    "arg.1",
-    "egy.1",
-    "cro.1",
-    "ukr.1",
-)
-
+LEAGUE_NAMES = {
+    "ger.1": "🇩🇪 Bundesliga",
+    "ger.2": "🇩🇪 2. Bundesliga",
+    "ger.3": "🇩🇪 3. Liga",
+    "aut.1": "🇦🇹 Österreich Bundesliga",
+    "sui.1": "🇨🇭 Schweiz Super League",
+    "eng.1": "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League",
+    "eng.2": "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Championship",
+    "ita.1": "🇮🇹 Serie A",
+    "ita.2": "🇮🇹 Serie B",
+    "esp.1": "🇪🇸 LaLiga",
+    "esp.2": "🇪🇸 LaLiga 2",
+    "fra.1": "🇫🇷 Ligue 1",
+    "tur.1": "🇹🇷 Süper Lig",
+    "ned.1": "🇳🇱 Eredivisie",
+    "ned.2": "🇳🇱 Eerste Divisie",
+    "bel.1": "🇧🇪 Jupiler Pro League",
+    "cze.1": "🇨🇿 Tschechien 1. Liga",
+    "rou.1": "🇷🇴 Rumänien SuperLiga",
+    "ksa.1": "🇸🇦 Saudi Pro League",
+    "ukr.1": "🇺🇦 Ukraine Premier Liga",
+    "aus.1": "🇦🇺 Australien A-League",
+    "jpn.1": "🇯🇵 Japan J1 League",
+    "chn.1": "🇨🇳 China Super League",
+    "bra.1": "🇧🇷 Brasilien Série A",
+    "arg.1": "🇦🇷 Argentinien Liga Prof.",
+    "uefa.champions": "🇪🇺 Champions League",
+    "uefa.europa": "🇪🇺 Europa League",
+    "uefa.europa.conf": "🇪🇺 Conference League",
+}
 
 
 def fetch_board(code):
     try:
-        return (
-            requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6)
-            .json()
-            .get("events", ())
-        )
+        data = requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6).json()
+        board_name = next(iter(data.get("leagues", ())), {}).get("name", "")
+        evs = data.get("events", ())
+        for ev in evs:
+            slug = ev.get("league", {}).get("slug") or code
+            ev["_liga_label"] = (
+                LEAGUE_NAMES.get(slug)
+                or LEAGUE_NAMES.get(code)
+                or ev.get("league", {}).get("name")
+                or board_name
+                or "International"
+            )
+        return evs
     except Exception:
         return ()
 
 
 seen_ids = set()
 all_evs = []
+sorted_leagues = [c for c in EXTRA_LEAGUES if c != "all"] + ["all"]
 with ThreadPoolExecutor(max_workers=10) as ex:
-    for board in ex.map(fetch_board, EXTRA_LEAGUES):
+    for board in ex.map(fetch_board, sorted_leagues):
         for ev in board:
             if ev["id"] not in seen_ids:
                 seen_ids.add(ev["id"])
                 all_evs.append(ev)
+
 
 live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
