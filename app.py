@@ -241,13 +241,15 @@ with c2:
         play_alarm("System aktiv! Sprachausgabe ist bereit.")
 
 with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
-    sc1, sc2, sc3 = st.columns(3)
-    min_minute = sc1.slider("Ab Spielminute scannen:", 1, 85, 20)
-    min_druck = sc2.slider("Mindest-Druckbewertung:", 50, 95, 68)
-    min_quote = sc3.slider("Mindest-Quote:", 1.10, 2.50, 1.50, step=0.05)
-    sc4, sc5 = st.columns(2)
+    sc1, sc2 = st.columns(2)
+    min_druck = sc1.slider("Mindest-Druckbewertung:", 50, 95, 68)
+    min_quote = sc2.slider("Mindest-Quote:", 1.10, 2.50, 1.50, step=0.05)
+    sc3, sc4 = st.columns(2)
+    start_hz1 = sc3.slider("Start 1. HZ (ab Minute):", 1, 40, 20)
     stop_hz1 = sc4.slider("Stopp 1. HZ (max. Minute):", 30, 45, 38)
-    stop_hz2 = sc5.slider("Stopp 2. HZ (max. Minute):", 75, 90, 82)
+    sc5, sc6 = st.columns(2)
+    start_hz2 = sc5.slider("Start 2. HZ (ab Minute):", 46, 80, 60)
+    stop_hz2 = sc6.slider("Stopp 2. HZ (max. Minute):", 75, 90, 82)
     nur_knapp = st.checkbox(
         "Nur knappe Spielstände (max. 1 Tor Unterschied)", value=True
     )
@@ -375,8 +377,10 @@ for g in analyzed:
         g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
     )
     trend_ok = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
-    zeit_ok = (g["min"] >= min_minute) and (
-        (g["min"] <= stop_hz1) if g["min"] <= 45 else (g["min"] <= stop_hz2)
+    zeit_ok = (
+        (start_hz1 <= g["min"] <= stop_hz1)
+        if g["min"] <= 45
+        else (start_hz2 <= g["min"] <= stop_hz2)
     )
     g["zeit_ok"] = zeit_ok
     knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
@@ -437,7 +441,7 @@ if active_alarms:
         )
 else:
     st.info(
-        f"📡 Scanner aktiv ({len(live_raw)} Live-Spiele) | Zeitfenster: {min_minute}–{stop_hz1}' (1. HZ) & ab {max(min_minute, 46)}–{stop_hz2}' (2. HZ)"
+        f"📡 Scanner aktiv ({len(live_raw)} Live-Spiele) | Zeitfenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ)"
     )
 
 if speech_queue:
@@ -587,7 +591,7 @@ with ac1:
             else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
         )
         st.write(
-            f"{'✅' if g.get('zeit_ok', True) else '❌'} Zeitfenster ({min_minute}–{stop_hz1}' / {stop_hz2}') | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if trend_check else '❌'} Trend + | {'✅' if g['quote'] >= min_quote else '❌'} Quote ≥ {min_quote:.2f}"
+            f"{'✅' if g.get('zeit_ok', True) else '❌'} Zeitfenster ({start_hz1}–{stop_hz1}' / {start_hz2}–{stop_hz2}') | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if trend_check else '❌'} Trend + | {'✅' if g['quote'] >= min_quote else '❌'} Quote ≥ {min_quote:.2f}"
         )
 with ac2:
     if g["alarm"]:
