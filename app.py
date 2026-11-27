@@ -20,7 +20,7 @@ if "history" not in st.session_state:
 if "alarm_log" not in st.session_state:
     st.session_state["alarm_log"] = []
 if "spoken_keys" not in st.session_state:
-    st.session_state["spoken_keys"] = set()
+    st.session_state["spoken_keys"] = {}
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
@@ -384,8 +384,9 @@ active_alarms = [g for g in analyzed if g["alarm"]]
 if active_alarms:
     top = next(iter(active_alarms))
     top_key = f"{top['id']}_{top['th']}_{top['tg']}_{top['markt']}"
-    if top_key not in st.session_state["spoken_keys"]:
-        st.session_state["spoken_keys"].add(top_key)
+    cnt = st.session_state["spoken_keys"].get(top_key, 0)
+    if cnt < 2:
+        st.session_state["spoken_keys"][top_key] = cnt + 1
         quote_ansage = str(f"{top['quote']:.2f}").replace(".", " Punkt ")
         speech_queue.insert(
             0,
