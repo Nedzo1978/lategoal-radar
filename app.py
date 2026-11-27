@@ -248,6 +248,9 @@ with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     sc4, sc5 = st.columns(2)
     stop_hz1 = sc4.slider("Stopp 1. HZ (max. Minute):", 30, 45, 38)
     stop_hz2 = sc5.slider("Stopp 2. HZ (max. Minute):", 75, 90, 82)
+    nur_knapp = st.checkbox(
+        "Nur knappe Spielstände (max. 1 Tor Unterschied)", value=True
+    )
 
 EXTRA_LEAGUES = (
     "all",
@@ -332,9 +335,11 @@ for g in analyzed:
         (g["min"] <= stop_hz1) if g["min"] <= 45 else (g["min"] <= stop_hz2)
     )
     g["zeit_ok"] = zeit_ok
+    knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
     g["alarm"] = (
         (g["state"] == "in")
         and zeit_ok
+        and knapp_ok
         and (g["druck"] >= min_druck)
         and trend_ok
         and (g["quote"] >= min_quote)
