@@ -555,6 +555,19 @@ if st.session_state["alarm_log"]:
             st.session_state["spoken_keys"] = set()
             st.session_state["goal_spoken"] = set()
             st.rerun()
+    hits = [r for r in clean_rows if "Treffer" in r.get("Ergebnis", "")]
+    misses = [r for r in clean_rows if "Daneben" in r.get("Ergebnis", "")]
+    done = len(hits) + len(misses)
+    win_rate = (len(hits) / done * 100) if done > 0 else 0.0
+    avg_q = (
+        (sum(float(r["Quote"]) for r in hits) / len(hits)) if hits else 0.0
+    )
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("🎯 Abgeschlossen", f"{done} / {len(clean_rows)}")
+    m2.metric("✅ Treffer", f"{len(hits)}")
+    m3.metric("📊 Trefferquote", f"{win_rate:.1f} %")
+    m4.metric("📈 Ø Treffer-Quote", f"{avg_q:.2f}")
 
     st.dataframe(clean_rows, use_container_width=True, hide_index=True)
 else:
