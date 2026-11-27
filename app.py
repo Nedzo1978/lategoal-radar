@@ -398,6 +398,26 @@ else:
 if speech_queue:
     play_alarm(" ".join(speech_queue))
 display_list = [g for g in analyzed if g["state"] == "in"] or analyzed
+live_top5 = [g for g in analyzed if g["state"] == "in"][:5]
+if live_top5:
+    with st.expander("🔥 Top-5-Druck-Vorschau (Live-Spiele)", expanded=False):
+        top_rows = [
+            {
+                "Status": "🚨 Alarm" if x["alarm"] else "👀 Beobachten",
+                "Liga": x["ln"],
+                "Spiel": f"{x['heim']} vs. {x['gast']}",
+                "Stand": f"{x['th']}:{x['tg']}",
+                "Min.": f"{x['min']}'",
+                "Druck": f"{x['druck']}/100",
+                "Trend": f"{x['trend']:+} %",
+                "Dominanz": x.get("dom_team", ""),
+                "Tipp": x["markt"],
+                "Quote": f"{x['quote']:.2f}",
+            }
+            for x in live_top5
+        ]
+        st.dataframe(top_rows, use_container_width=True, hide_index=True)
+
 if display_list:
     by_id = {g["id"]: g for g in display_list}
     ids = list(by_id.keys())
