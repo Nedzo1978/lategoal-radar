@@ -273,6 +273,9 @@ EXTRA_LEAGUES = (
     "chn.1",
     "bra.1",
     "arg.1",
+    "egy.1",
+    "cro.1",
+    "ukr.1",
 )
 
 
