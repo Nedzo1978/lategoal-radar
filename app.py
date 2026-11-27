@@ -255,14 +255,18 @@ with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     )
 
 EXTRA_LEAGUES = (
-    "all",
+    "ger.1",
     "ger.2",
     "ger.3",
     "aut.1",
     "sui.1",
+    "eng.1",
     "eng.2",
+    "ita.1",
     "ita.2",
+    "esp.1",
     "esp.2",
+    "fra.1",
     "tur.1",
     "ned.1",
     "ned.2",
@@ -277,7 +281,11 @@ EXTRA_LEAGUES = (
     "chn.1",
     "bra.1",
     "arg.1",
+    "uefa.champions",
+    "uefa.europa",
+    "uefa.europa.conf",
 )
+
 
 LEAGUE_NAMES = {
     "ger.1": "🇩🇪 Bundesliga",
@@ -333,18 +341,22 @@ def fetch_board(code):
 
 seen_ids = set()
 all_evs = []
-sorted_leagues = [c for c in EXTRA_LEAGUES if c != "all"] + ["all"]
 with ThreadPoolExecutor(max_workers=10) as ex:
-    for board in ex.map(fetch_board, sorted_leagues):
+    for board in ex.map(fetch_board, EXTRA_LEAGUES):
         for ev in board:
+            nm = ev.get("name", "")
+            if any(
+                x in nm
+                for x in ("U17", "U18", "U19", "U20", "U21", "U23", "Women")
+            ):
+                continue
             if ev["id"] not in seen_ids:
                 seen_ids.add(ev["id"])
                 all_evs.append(ev)
-
 live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
 with ThreadPoolExecutor(max_workers=10) as ex:
-    analyzed = list(ex.map(analyze, live_raw + other_raw))
+analyzed = list(ex.map(analyze, live_raw + other_raw))
 by_all_id = {g["id"]: g for g in analyzed}
 speech_queue = []
 
