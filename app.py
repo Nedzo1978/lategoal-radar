@@ -390,7 +390,7 @@ for g in analyzed:
     g["quote"], g["markt"] = get_live_odds(
         g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
     )
-    trend_ok = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
+    trend_ok = g["trend"] >= -3
     zeit_ok = (
         (start_hz1 <= g["min"] <= stop_hz1)
         if g["min"] <= 45
@@ -598,7 +598,7 @@ with ac1:
             "⏳ Spiel hat noch nicht begonnen – Live-Scan startet automatisch zum Anpfiff."
         )
     else:
-        trend_check = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
+        trend_check = g["trend"] >= -3
         html(
             '[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]'
             if g["alarm"]
