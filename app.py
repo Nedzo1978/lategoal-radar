@@ -353,6 +353,7 @@ with ThreadPoolExecutor(max_workers=10) as ex:
             if ev["id"] not in seen_ids:
                 seen_ids.add(ev["id"])
                 all_evs.append(ev)
+
 live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
 with ThreadPoolExecutor(max_workers=10) as ex:
