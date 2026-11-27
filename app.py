@@ -357,7 +357,7 @@ with ThreadPoolExecutor(max_workers=10) as ex:
 live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
 other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
 with ThreadPoolExecutor(max_workers=10) as ex:
-analyzed = list(ex.map(analyze, live_raw + other_raw))
+    analyzed = list(ex.map(analyze, live_raw + other_raw))
 by_all_id = {g["id"]: g for g in analyzed}
 speech_queue = []
 
