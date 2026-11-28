@@ -244,15 +244,22 @@ with c2:
     if st.button("🔊 Alarm & Sprache testen"):
         play_alarm("System aktiv! Sprachausgabe ist bereit.")
 
+profil = st.radio(
+    "Filter-Profil:",
+    ("⚡ Standard (Wochentags)", "🔥 Samstag Scharf-Modus"),
+    horizontal=True,
+)
+scharf = profil == "🔥 Samstag Scharf-Modus"
+
 with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     sc1, sc2 = st.columns(2)
-    min_druck = sc1.slider("Mindest-Druckbewertung:", 50, 95, 68)
-    min_quote = sc2.slider("Mindest-Quote:", 1.10, 2.50, 1.50, step=0.05)
+    min_druck = sc1.slider("Mindest-Druckbewertung:", 50, 95, 78 if scharf else 68)
+    min_quote = sc2.slider("Mindest-Quote:", 1.10, 2.50, 1.65 if scharf else 1.50, step=0.05)
     sc3, sc4 = st.columns(2)
-    start_hz1 = sc3.slider("Start 1. HZ (ab Minute):", 1, 40, 20)
+    start_hz1 = sc3.slider("Start 1. HZ (ab Minute):", 1, 40, 27 if scharf else 20)
     stop_hz1 = sc4.slider("Stopp 1. HZ (max. Minute):", 30, 45, 38)
     sc5, sc6 = st.columns(2)
-    start_hz2 = sc5.slider("Start 2. HZ (ab Minute):", 46, 80, 60)
+    start_hz2 = sc5.slider("Start 2. HZ (ab Minute):", 46, 80, 67 if scharf else 60)
     stop_hz2 = sc6.slider("Stopp 2. HZ (max. Minute):", 75, 90, 82)
     nur_knapp = st.checkbox(
         "Nur knappe Spielstände (max. 1 Tor Unterschied)", value=True
