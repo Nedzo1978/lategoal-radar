@@ -271,7 +271,8 @@ EXTRA_LEAGUES = (
     "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
     "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
-    "chn.1", "bra.1", "arg.1", "uefa.champions", "uefa.europa",
+    "chn.1", "bra.1", "arg.1","usa.1",
+    "fra.coupe_de_france", "uefa.champions", "uefa.europa",
     "uefa.europa.conf",
 )
 
@@ -287,6 +288,8 @@ LEAGUE_NAMES = {
     "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿 FA Cup",
     "sco.tennents": "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scottish Cup",
     "sco.1": "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Schottland Premiership",
+    "usa.1",
+    "fra.coupe_de_france",
     "ita.1": "🇮🇹 Serie A",
     "ita.2": "🇮🇹 Serie B",
     "esp.1": "🇪🇸 LaLiga",
