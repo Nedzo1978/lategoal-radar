@@ -77,7 +77,7 @@ def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
         st.audio(make_beep_wav(), format="audio/wav", autoplay=True)
 
 
-html("""[[style]]
+html("""[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }
 .stApp { background-color: #0b0719; color: #fff; }
 [data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }
 [data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p { color: #ffffff !important; }
