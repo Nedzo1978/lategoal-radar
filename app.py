@@ -288,7 +288,7 @@ LEAGUE_NAMES = {
     "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿 FA Cup",
     "sco.tennents": "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scottish Cup",
     "sco.1": "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Schottland Premiership",
-    "usa.1",
+    "usa.1": "🇺🇸 USA MLS",
     "fra.coupe_de_france",
     "ita.1": "🇮🇹 Serie A",
     "ita.2": "🇮🇹 Serie B",
