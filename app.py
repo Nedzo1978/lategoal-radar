@@ -429,7 +429,8 @@ for g in analyzed:
         and (g["quote"] >= min_quote)
     )
     if g["alarm"]:
-        log_key = f"{g['id']}_{g['th']}_{g['tg']}_{g['markt']}"
+        hz_tag = "HT1" if "1. HZ" in str(g.get("markt", "")) else "FT"
+        log_key = f"{g['id']}_{hz_tag}"
         if not any(
             item.get("_key") == log_key
             for item in st.session_state["alarm_log"]
