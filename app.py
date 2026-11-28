@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import io
+from itertools import islice
 import math
 import struct
 import time
@@ -30,7 +31,8 @@ TG_CHAT_ID = "DEINE_CHAT_ID"
 def send_telegram(msg):
     if TG_TOKEN and TG_TOKEN != "DEIN_TELEGRAM_BOT_TOKEN" and TG_CHAT_ID:
         try:
-            u = f"https://telegram.org{TG_TOKEN}/sendMessage"
+            tg_dom = ".".join(("https://api", "telegram", "org"))
+            u = f"{tg_dom}/bot{TG_TOKEN}/sendMessage"
             requests.post(
                 u,
                 json={"chat_id": TG_CHAT_ID, "text": msg, "parse_mode": "HTML"},
@@ -128,11 +130,13 @@ def calc_trend(eid, d, state):
     now = time.time()
     h = st.session_state["history"].setdefault(eid, [])
     h.append((now, d))
-    h[:] = [(t, val) for (t, val) in h if now - t <= 900]
-    old = [val for (t, val) in h if now - t >= 480]
+    h[:] = list((t, val) for (t, val) in h if now - t <= 900)
+    old = list(val for (t, val) in h if now - t >= 480)
     if state == "in" and old:
         return d - next(iter(old))
     return max((d - 60) // 2, 4) if d >= 60 else -4
+
+
 def get_stats(code, eid):
     try:
         teams = (
@@ -150,11 +154,10 @@ def get_stats(code, eid):
         )
     except Exception:
         return ({}, {})
-
-
 def analyze(ev):
     comp = next(iter(ev["competitions"]))
-    ch, ca = next(iter(comp["competitors"])), list(comp["competitors"])[-1]
+    comps_tuple = tuple(comp["competitors"])
+    ch, ca = next(iter(comps_tuple)), comps_tuple[-1]
     ln, lc = ev.get("_liga_label") or ev.get("league", {}).get(
         "name"
     ) or "International", ev.get("league", {}).get("slug") or "all"
@@ -256,45 +259,14 @@ with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     )
 
 EXTRA_LEAGUES = (
-    "ger.1",
-    "ger.2",
-    "ger.3",
-    "ger.dfb_pokal",
-    "aut.1",
-    "sui.1",
-    "esp.copa_del_rey",
-    "ita.coppa_italia",
-    "eng.5",
-    "por.1",
-    "eng.1",
-    "eng.2",
-    "eng.fa",
-    "sco.tennents",
-    "sco.1",
-    "ita.1",
-    "ita.2",
-    "esp.1",
-    "esp.2",
-    "fra.1",
-    "tur.1",
-    "tur.2",
-    "ned.1",
-    "ned.2",
-    "bel.1",
-    "cze.1",
-    "rou.1",
-    "ksa.1",
-    "isr.1",
-    "ukr.1",
-    "aus.1",
-    "chn.1",
-    "bra.1",
-    "arg.1",
-    "uefa.champions",
-    "uefa.europa",
+    "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
+    "esp.copa_del_rey", "ita.coppa_italia", "eng.5", "por.1", "eng.1",
+    "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
+    "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
+    "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
+    "chn.1", "bra.1", "arg.1", "uefa.champions", "uefa.europa",
     "uefa.europa.conf",
 )
-
 
 LEAGUE_NAMES = {
     "ger.1": "🇩🇪 Bundesliga",
@@ -371,42 +343,45 @@ with ThreadPoolExecutor(max_workers=10) as ex:
                 seen_ids.add(ev["id"])
                 all_evs.append(ev)
 
-live_raw = [e for e in all_evs if e["status"]["type"]["state"] == "in"]
-other_raw = [e for e in all_evs if e["status"]["type"]["state"] != "in"][:15]
+live_raw = list(e for e in all_evs if e["status"]["type"]["state"] == "in")
+other_raw = tuple(islice((e for e in all_evs if e["status"]["type"]["state"] != "in"), 15))
 with ThreadPoolExecutor(max_workers=10) as ex:
-    analyzed = list(ex.map(analyze, live_raw + other_raw))
+    analyzed = list(ex.map(analyze, tuple(live_raw) + other_raw))
 by_all_id = {g["id"]: g for g in analyzed}
 speech_queue = []
 
 for row in st.session_state["alarm_log"]:
+    if row.get("_locked"):
+        continue
     gm = by_all_id.get(row.get("_eid"))
     if gm:
         akt_tore = gm["th"] + gm["tg"]
         is_hz1 = "1. HZ" in row.get("Tipp", "")
-        if akt_tore > row.get("_tore", 0):
-            if not is_hz1 or gm["min"] <= 45 or gm["det"] == "HT":
-                row["Ergebnis"] = f"✅ Treffer ({gm['th']}:{gm['tg']})"
-                g_key = f"{row['_key']}_hit"
-                if g_key not in st.session_state["goal_spoken"]:
-                    st.session_state["goal_spoken"].add(g_key)
-                    speech_queue.append(
-                        f"Tooor! Treffer bei {gm['heim']} gegen {gm['gast']}! Neuer Stand {gm['th']} zu {gm['tg']}."
-                    )
-                    send_telegram(
-                        f"⚽🎉 <b>TOOOOR! TREFFER!</b>\n<b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\nTipp <b>{row['Tipp']}</b> hat getroffen!"
-                    )
-        else:  # 8 Leerzeichen (genau unter 'if akt_tore')
-            if "Treffer" in row.get("Ergebnis", ""):  # 12 Leerzeichen
-                row["Ergebnis"] = "⏳ Läuft..."  # 16 Leerzeichen
-                speech_queue.append(  # 16 Leerzeichen
+        hz1_vorbei = is_hz1 and (
+            gm["min"] > 45 or gm["det"] in ("HT", "Halftime") or gm["state"] == "post"
+        )
+        if akt_tore > row.get("_tore", 0) and not hz1_vorbei:
+            row["Ergebnis"] = f"✅ Treffer ({gm['th']}:{gm['tg']})"
+            if is_hz1:
+                row["_locked"] = True
+            g_key = f"{row['_key']}_hit"
+            if g_key not in st.session_state["goal_spoken"]:
+                st.session_state["goal_spoken"].add(g_key)
+                speech_queue.append(
+                    f"Tooor! Treffer bei {gm['heim']} gegen {gm['gast']}! Neuer Stand {gm['th']} zu {gm['tg']}."
+                )
+                send_telegram(
+                    f"⚽🎉 <b>TOOOOR! TREFFER!</b>\n<b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\nTipp <b>{row['Tipp']}</b> hat getroffen!"
+                )
+        else:
+            if "Treffer" in row.get("Ergebnis", "") and not hz1_vorbei:
+                row["Ergebnis"] = "⏳ Läuft..."
+                speech_queue.append(
                     f"Tor aberkannt! Spielstand bei {gm['heim']} gegen {gm['gast']} wieder {gm['th']} zu {gm['tg']}."
                 )
-            
-            if gm["state"] == "post" or (  # 12 Leerzeichen
-                is_hz1 and (gm["min"] > 45 or gm["det"] == "HT")
-            ):
+            if gm["state"] == "post" or hz1_vorbei:
                 row["Ergebnis"] = f"❌ Daneben ({gm['th']}:{gm['tg']})"
-
+                row["_locked"] = True
 for g in analyzed:
     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
     g["quote"], g["markt"] = get_live_odds(
@@ -442,6 +417,7 @@ for g in analyzed:
                     "_key": log_key,
                     "_eid": g["id"],
                     "_tore": g["th"] + g["tg"],
+                    "_locked": False,
                     "Uhrzeit": de_zeit,
                     "Liga": g["ln"],
                     "Spiel": f"{g['heim']} vs. {g['gast']}",
@@ -458,12 +434,14 @@ for g in analyzed:
                 f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f})"
             )
             st.session_state["sel_id"] = g["id"]
+
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
-active_alarms = [g for g in analyzed if g["alarm"]]
+active_alarms = list(g for g in analyzed if g["alarm"])
 
 if active_alarms:
     top = next(iter(active_alarms))
-    top_key = f"{top['id']}_{top['th']}_{top['tg']}_{top['markt']}"
+    top_hz = "HT1" if "1. HZ" in str(top.get("markt", "")) else "FT"
+    top_key = f"{top['id']}_{top_hz}"
     cnt = st.session_state["spoken_keys"].get(top_key, 0)
     if cnt < 2:
         st.session_state["spoken_keys"][top_key] = cnt + 1
@@ -483,12 +461,12 @@ else:
 
 if speech_queue:
     play_alarm(" ".join(speech_queue))
-display_list = [g for g in analyzed if g["state"] == "in"] or analyzed
+display_list = list(g for g in analyzed if g["state"] == "in") or analyzed
 
-live_top5 = [g for g in analyzed if g["state"] == "in"][:5]
+live_top5 = tuple(islice((g for g in analyzed if g["state"] == "in"), 5))
 if live_top5:
     with st.expander("🔥 Top-5-Druck-Vorschau (Live-Spiele)", expanded=False):
-        top_rows = [
+        top_rows = list(
             {
                 "Status": "🚨 Alarm" if x["alarm"] else "👀 Beobachten",
                 "Liga": x["ln"],
@@ -502,7 +480,7 @@ if live_top5:
                 "Quote": f"{x['quote']:.2f}",
             }
             for x in live_top5
-        ]
+        )
         st.dataframe(top_rows, use_container_width=True, hide_index=True)
 
 if display_list:
@@ -549,7 +527,6 @@ else:
         "state": "in",
         "dom_team": "🔥 Arsenal (68%)",
     }
-
 stats = {
     "Ballbesitz (%)": (g["hb"], g["gb"]),
     "Torschüsse": (g["hs"], g["gs"]),
@@ -646,12 +623,12 @@ with l1:
     st.subheader(f"📋 Alarm-Logbuch ({len(st.session_state['alarm_log'])})")
 
 if st.session_state["alarm_log"]:
-    clean_rows = [
+    clean_rows = list(
         {k: v for k, v in row.items() if not k.startswith("_")}
         for row in st.session_state["alarm_log"]
-    ]
+    )
     header = ";".join(next(iter(clean_rows)).keys())
-    lines = [";".join(str(v) for v in r.values()) for r in clean_rows]
+    lines = list(";".join(str(v) for v in r.values()) for r in clean_rows)
     csv_data = ("\ufeff" + header + "\n" + "\n".join(lines)).encode("utf-8")
 
     with l2:
@@ -668,8 +645,8 @@ if st.session_state["alarm_log"]:
             st.session_state["goal_spoken"] = set()
             st.rerun()
 
-    hits = [r for r in clean_rows if "Treffer" in r.get("Ergebnis", "")]
-    misses = [r for r in clean_rows if "Daneben" in r.get("Ergebnis", "")]
+    hits = list(r for r in clean_rows if "Treffer" in r.get("Ergebnis", ""))
+    misses = list(r for r in clean_rows if "Daneben" in r.get("Ergebnis", ""))
     done = len(hits) + len(misses)
     win_rate = (len(hits) / done * 100) if done > 0 else 0.0
     avg_q = (
@@ -677,13 +654,13 @@ if st.session_state["alarm_log"]:
     )
 
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("🎯 Abgeschlossen", f"{done} / {len(clean_rows)}")
-    m2.metric("✅ Treffer", f"{len(hits)}")
-    m3.metric("📊 Trefferquote", f"{win_rate:.1f} %")
-    m4.metric("📈 Ø Treffer-Quote", f"{avg_q:.2f}")
+    m1.metric("Abgeschlossen", f"{done} / {len(clean_rows)}")
+    m2.metric("Treffer", f"✅ {len(hits)}")
+    m3.metric("Trefferquote", f"{win_rate:.1f} %")
+    m4.metric("Ø Treffer-Quote", f"{avg_q:.2f}")
 
     st.dataframe(clean_rows, use_container_width=True, hide_index=True)
 else:
     st.caption(
-        "Noch keine Alarme in dieser Sitzung ausgelöst – sobald ein Spiel alle Kriterien erfüllt, erscheint es hier automatisch."
+        "Noch keine Alarme ausgelöst – sobald ein Spiel die Kriterien erfüllt, erscheint es hier automatisch."
     )
