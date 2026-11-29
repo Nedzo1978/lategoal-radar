@@ -36,7 +36,7 @@ def _read_github_csv(headers):
             raw = base64.b64decode(data["content"]).decode("utf-8-sig")
             return raw, data.get("sha")
         if r.status_code == 404:
-            return "\ufeff" + ";".join(CSV_COLS) + "\n", None
+            return ",".join(CSV_COLS) + "\n", None
         st.warning(f"GitHub-Lesen ({r.status_code}): {r.text[:160]}")
     except Exception as e:
         st.warning(f"GitHub-Verbindung: {e}")
@@ -53,10 +53,11 @@ def load_archive_rows():
     lines = [ln.strip() for ln in raw.lstrip("\ufeff").splitlines() if ln.strip()]
     if len(lines) <= 1:
         return []
-    hdr = lines.split(";")
+    sep = "," if "," in lines[0] else ";"
+    hdr = lines[0].split(sep)
     rows = []
     for ln in reversed(lines[1:]):
-        vals = ln.split(";")
+        vals = ln.split(sep)
         if len(vals) == len(hdr):
             item = dict(zip(hdr, vals))
             item["_key"] = f"arch_{item.get('Datum','')}_{item.get('Uhrzeit','')}_{item.get('Spiel','')}_{item.get('Tipp','')}"
@@ -69,7 +70,6 @@ def load_archive_rows():
 def sync_completed_alarms(alarm_log):
     headers = _gh_headers()
     if not headers:
-        st.warning("⚠️ GITHUB_TOKEN wurde in Streamlit Secrets nicht gefunden.")
         return
     to_save = [
         r for r in alarm_log
@@ -80,28 +80,30 @@ def sync_completed_alarms(alarm_log):
     raw, sha = _read_github_csv(headers)
     if raw is None:
         return
-    if not to_save and sha is not None:
+    has_semicolon = ";" in raw.splitlines()[0] if raw.strip() else False
+    if not to_save and sha is not None and not has_semicolon:
         return
 
+    clean_raw = raw.lstrip("\ufeff").replace(";", ",")
     today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
     new_lines = []
     for r in to_save:
         r.setdefault("Datum", today_str)
-        vals = [str(r.get(c, "")).replace(";", ",") for c in CSV_COLS]
-        new_lines.append(";".join(vals))
+        vals = [str(r.get(c, "")).replace(",", " ").replace(";", " ") for c in CSV_COLS]
+        new_lines.append(",".join(vals))
 
-    updated_text = raw if raw.endswith("\n") else raw + "\n"
+    updated_text = clean_raw if clean_raw.endswith("\n") else clean_raw + "\n"
     if new_lines:
         updated_text += "\n".join(new_lines) + "\n"
 
     msg = (
         f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme"
         if to_save
-        else "Auto-Archiv: alarme_archiv.csv initialisiert"
+        else "Auto-Archiv: CSV-Trennzeichen auf Komma umgestellt"
     )
     payload = {
         "message": msg,
-        "content": base64.b64encode(updated_text.encode("utf-8-sig")).decode("ascii"),
+        "content": base64.b64encode(updated_text.encode("utf-8")).decode("ascii"),
     }
     if sha:
         payload["sha"] = sha
@@ -111,8 +113,5 @@ def sync_completed_alarms(alarm_log):
         if resp.status_code in (200, 201):
             for r in to_save:
                 r["_archived"] = True
-            st.toast("✅ alarme_archiv.csv auf GitHub gespeichert!")
-        else:
-            st.warning(f"GitHub-Archiv Hinweis ({resp.status_code}): {resp.text[:160]}")
-    except Exception as e:
-        st.warning(f"GitHub-Archiv Fehler: {e}")
+    except Exception:
+        pass
