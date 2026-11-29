@@ -12,13 +12,14 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
+from github_archive import load_archive_rows, sync_completed_alarms
 from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 if "history" not in st.session_state:
     st.session_state["history"] = {}
 if "alarm_log" not in st.session_state:
-    st.session_state["alarm_log"] = []
+    st.session_state["alarm_log"] = load_archive_rows()
 if "spoken_keys" not in st.session_state:
     st.session_state["spoken_keys"] = {}
 if "goal_spoken" not in st.session_state:
@@ -424,20 +425,24 @@ for g in analyzed:
             item.get("_key") == log_key
             for item in st.session_state["alarm_log"]
         ):
-            de_zeit = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%H:%M")
+            de_now = datetime.now(ZoneInfo("Europe/Berlin"))
             st.session_state["alarm_log"].insert(
                 0,
                 {
-                    "_key": log_key,
+                   "_key": log_key,
                     "_eid": g["id"],
                     "_tore": g["th"] + g["tg"],
                     "_locked": False,
-                    "Uhrzeit": de_zeit,
+                    "_archived": False,
+                    "Datum": de_now.strftime("%Y-%m-%d"),
+                    "Uhrzeit": de_now.strftime("%H:%M"),
+                    "Profil": "Scharf" if scharf else "Standard",
                     "Liga": g["ln"],
                     "Spiel": f"{g['heim']} vs. {g['gast']}",
                     "Stand": f"{g['th']}:{g['tg']}",
                     "Min.": f"{g['min']}'",
                     "Druck": f"{g['druck']}/100",
+                    "Trend": f"{g['trend']:+}%",
                     "Dominanz": g.get("dom_team", ""),
                     "Tipp": g["markt"],
                     "Quote": f"{g['quote']:.2f}",
@@ -631,7 +636,7 @@ with ac2:
         html(
             f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]{g.get("markt", "Über 0.5")} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[br]][[br]][[a href="{betano_url}" target="_blank" style="display:inline-block;background:#ff5722;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;margin-right:8px;"]]🟠 Betano öffnen[[/a]][[a href="{bet365_url}" target="_blank" style="display:inline-block;background:#007b5e;color:#ffd54f;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;"]]🟢 Bet365 öffnen[[/a]][[/div]]'
         )
-
+sync_completed_alarms(st.session_state["alarm_log"])
 st.divider()
 l1, l2, l3 = st.columns((3, 1, 1))
 with l1:
