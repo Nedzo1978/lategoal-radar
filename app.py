@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
-
+from api_boost import check_alarm_value, get_api_status_line
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 if "history" not in st.session_state:
@@ -239,6 +239,7 @@ with c1:
     st.caption(
         "Ganzspiel-Scanner • 1. & 2. HZ Quoten • Auto-Ergebnis-Check • Telegram"
     )
+    st.caption(get_api_status_line())
 with c2:
     html("[[br]]")
     if st.button("🔊 Alarm & Sprache testen"):
@@ -460,9 +461,11 @@ if active_alarms:
             0,
             f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, {top['markt']} Tore, Quote {quote_ansage}.",
         )
+    
     for a in active_alarms:
+        val_txt = check_alarm_value(a)
         html(
-            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 ({a["dom_team"]}) | Tipp: {a["markt"]} Tore (Quote: {a["quote"]:.2f})[[/div]]'
+            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 ({a["dom_team"]}) | Tipp: {a["markt"]} Tore (Quote: {a["quote"]:.2f}{val_txt})[[/div]]'
         )
 else:
     st.info(
