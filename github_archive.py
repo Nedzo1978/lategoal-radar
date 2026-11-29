@@ -101,5 +101,8 @@ def sync_completed_alarms(alarm_log):
         if resp.status_code in (200, 201):
             for r in to_save:
                 r["_archived"] = True
-    except Exception:
-        pass
+            st.toast("✅ In alarme_archiv.csv auf GitHub gespeichert!")
+        else:
+            st.warning(f"GitHub-Archiv Hinweis ({resp.status_code}): {resp.json().get('message', '')}")
+    except Exception as e:
+        st.warning(f"GitHub-Archiv Fehler: {e}")
