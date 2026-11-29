@@ -165,10 +165,12 @@ def analyze(ev):
         ev["status"]["type"]["shortDetail"],
         ev["status"]["type"]["state"],
     )
-    clk = ev["status"].get("displayClock", "0'").replace("'", "").split(":")
-    minute = (
-        90 if state == "post" else (45 if det == "HT" else num(next(iter(clk))))
-    )
+    det_clean = str(det).replace("'", "").strip()
+    if "+" in det_clean:
+        minute = sum(int(p) for p in det_clean.split("+") if p.isdigit())
+    else:
+        clk = ev["status"].get("displayClock", "0'").replace("'", "").split(":")
+        minute = 90 if state == "post" else (45 if det == "HT" else num(next(iter(clk))))
     heim, gast = ch["team"]["displayName"], ca["team"]["displayName"]
     th, tg = num(ch.get("score", 0)), num(ca.get("score", 0))
     sh, sa = get_stats(lc, ev["id"])
