@@ -155,6 +155,8 @@ def get_api_status_line(extra_count=0):
 
 
 def check_alarm_value(g):
+    if "1. HZ" in str(g.get("markt", "")):
+        return ""
     odds_key = _get_secret("ODDS_API_KEY")
     if not odds_key or st.session_state.get("odds_empty"):
         return ""
