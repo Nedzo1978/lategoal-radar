@@ -111,6 +111,6 @@ def sync_completed_alarms(alarm_log):
                 r["_archived"] = True
             st.toast("✅ alarme_archiv.csv auf GitHub aktualisiert!")
         else:
-            st.warning(f"GitHub-Archiv Hinweis ({resp.status_code}): {resp.json().get('message', '')}")
+         st.warning(f"GitHub-Archiv Hinweis ({resp.status_code}): {resp.text[:160]}")
     except Exception as e:
         st.warning(f"GitHub-Archiv Fehler: {e}")
