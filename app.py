@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
-from api_boost import check_alarm_value, get_api_status_line
+from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 if "history" not in st.session_state:
@@ -239,7 +239,7 @@ with c1:
     st.caption(
         "Ganzspiel-Scanner • 1. & 2. HZ Quoten • Auto-Ergebnis-Check • Telegram"
     )
-    st.caption(get_api_status_line())
+    st.caption(get_api_status_line(globals().get("EXTRA_LIGA_COUNT", 0)))
 with c2:
     html("[[br]]")
     if st.button("🔊 Alarm & Sprache testen"):
@@ -319,6 +319,7 @@ LEAGUE_NAMES = {
     "uefa.europa.conf": "🇪🇺 Conference League",
 }
 
+EXTRA_LEAGUES, LEAGUE_NAMES, EXTRA_LIGA_COUNT = get_dynamic_leagues(EXTRA_LEAGUES, LEAGUE_NAMES)
 
 def fetch_board(code):
     try:
