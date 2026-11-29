@@ -508,10 +508,9 @@ if display_list:
     sel_id = st.selectbox(
         "Spiel im Detail-Radar anzeigen:",
         ids,
-        index=ids.index(st.session_state["sel_id"]),
+        key="sel_id",
         format_func=lambda i: f"{'🚨' if by_id[i]['alarm'] else ('🔴' if by_id[i]['state']=='in' else '⚪')} [{by_id[i]['ln']}] {by_id[i]['heim']} {by_id[i]['th']}:{by_id[i]['tg']} {by_id[i]['gast']} ({by_id[i]['det']}) — Druck: {by_id[i]['druck']} ({by_id[i]['trend']:+}%)",
     )
-    st.session_state["sel_id"] = sel_id
     g = by_id[sel_id]
 else:
     g = {
