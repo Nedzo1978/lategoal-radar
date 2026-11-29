@@ -73,7 +73,9 @@ def sync_completed_alarms(alarm_log):
         and ("Treffer" in r.get("Ergebnis", "") or "Daneben" in r.get("Ergebnis", ""))
     ]
     if not to_save:
-        return
+        raw_chk, _ = _read_github_csv(headers)
+        if raw_chk and "Datum;Uhrzeit" in raw_chk and "\n" in raw_chk.strip():
+            return
 
     raw, sha = _read_github_csv(headers)
     if raw is None:
@@ -90,7 +92,7 @@ def sync_completed_alarms(alarm_log):
     updated_text += "\n".join(new_lines) + "\n"
 
     payload = {
-        "message": f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme",
+        msg = f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme" if to_save else "Auto-Archiv: alarme_archiv.csv initialisiert"
         "content": base64.b64encode(updated_text.encode("utf-8-sig")).decode("ascii"),
     }
     if sha:
