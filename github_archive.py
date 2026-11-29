@@ -43,6 +43,7 @@ def _read_github_csv(headers):
 def load_archive_rows():
     headers = _gh_headers()
     if not headers:
+        st.warning("⚠️ GITHUB_TOKEN wurde in Streamlit Secrets noch nicht gefunden.")
         return []
     raw, _ = _read_github_csv(headers)
     if not raw:
