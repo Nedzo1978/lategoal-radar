@@ -1,0 +1,105 @@
+import base64
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import requests
+import streamlit as st
+
+REPO = "Nedzo1978/lategoal-radar"
+FILE_PATH = "alarme_archiv.csv"
+API_URL = f"https://github.com{REPO}/contents/{FILE_PATH}"
+CSV_COLS = (
+    "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
+    "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
+)
+
+
+def _gh_headers():
+    try:
+        tok = st.secrets.get("GITHUB_TOKEN", "").strip()
+    except Exception:
+        tok = ""
+    if not tok:
+        return None
+    return {
+        "Authorization": f"Bearer {tok}",
+        "Accept": "application/vnd.github+json",
+    }
+
+
+def _read_github_csv(headers):
+    try:
+        r = requests.get(API_URL, headers=headers, timeout=8)
+        if r.status_code == 200:
+            data = r.json()
+            raw = base64.b64decode(data["content"]).decode("utf-8-sig")
+            return raw, data.get("sha")
+        if r.status_code == 404:
+            return "\ufeff" + ";".join(CSV_COLS) + "\n", None
+    except Exception:
+        pass
+    return None, None
+
+
+def load_archive_rows():
+    headers = _gh_headers()
+    if not headers:
+        return []
+    raw, _ = _read_github_csv(headers)
+    if not raw:
+        return []
+    lines = [ln.strip() for ln in raw.lstrip("\ufeff").splitlines() if ln.strip()]
+    if len(lines) <= 1:
+        return []
+    hdr = lines[0].split(";")
+    rows = []
+    for ln in reversed(lines[1:]):
+        vals = ln.split(";")
+        if len(vals) == len(hdr):
+            item = dict(zip(hdr, vals))
+            item["_key"] = f"arch_{item.get('Datum','')}_{item.get('Uhrzeit','')}_{item.get('Spiel','')}_{item.get('Tipp','')}"
+            item["_locked"] = True
+            item["_archived"] = True
+            rows.append(item)
+    return rows
+
+
+def sync_completed_alarms(alarm_log):
+    headers = _gh_headers()
+    if not headers:
+        return
+    to_save = [
+        r for r in alarm_log
+        if not r.get("_archived")
+        and ("Treffer" in r.get("Ergebnis", "") or "Daneben" in r.get("Ergebnis", ""))
+    ]
+    if not to_save:
+        return
+
+    raw, sha = _read_github_csv(headers)
+    if raw is None:
+        return
+
+    today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+    new_lines = []
+    for r in to_save:
+        r.setdefault("Datum", today_str)
+        vals = [str(r.get(c, "")).replace(";", ",") for c in CSV_COLS]
+        new_lines.append(";".join(vals))
+
+    updated_text = raw if raw.endswith("\n") else raw + "\n"
+    updated_text += "\n".join(new_lines) + "\n"
+
+    payload = {
+        "message": f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme",
+        "content": base64.b64encode(updated_text.encode("utf-8-sig")).decode("ascii"),
+    }
+    if sha:
+        payload["sha"] = sha
+
+    try:
+        resp = requests.put(API_URL, headers=headers, json=payload, timeout=10)
+        if resp.status_code in (200, 201):
+            for r in to_save:
+                r["_archived"] = True
+    except Exception:
+        pass
