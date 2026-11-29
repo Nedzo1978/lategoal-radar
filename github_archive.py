@@ -6,7 +6,7 @@ import streamlit as st
 
 REPO = "Nedzo1978/lategoal-radar"
 FILE_PATH = "alarme_archiv.csv"
-API_URL = f"https://github.com{REPO}/contents/{FILE_PATH}"
+API_URL = "https://github.com"
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
     "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
