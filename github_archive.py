@@ -4,9 +4,11 @@ from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
 
-REPO = "Nedzo1978/lategoal-radar"
-FILE_PATH = "alarme_archiv.csv"
-API_URL = "https://github.com"
+API_URL = (
+    "https://"
+    + ".".join(("api", "github", "com"))
+    + "/repos/Nedzo1978/lategoal-radar/contents/alarme_archiv.csv"
+)
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
     "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
@@ -29,13 +31,13 @@ def _gh_headers():
 def _read_github_csv(headers):
     try:
         r = requests.get(API_URL, headers=headers, timeout=8)
-        if r.status_code == 200:
+        if r.status_code == 200 and r.text.strip():
             data = r.json()
             raw = base64.b64decode(data["content"]).decode("utf-8-sig")
             return raw, data.get("sha")
         if r.status_code == 404:
             return "\ufeff" + ";".join(CSV_COLS) + "\n", None
-        st.warning(f"GitHub-Lesen ({r.status_code}): {r.json().get('message', '')}")
+        st.warning(f"GitHub-Lesen ({r.status_code}): {r.text[:160]}")
     except Exception as e:
         st.warning(f"GitHub-Verbindung: {e}")
     return None, None
@@ -44,7 +46,6 @@ def _read_github_csv(headers):
 def load_archive_rows():
     headers = _gh_headers()
     if not headers:
-        st.warning("⚠️ GITHUB_TOKEN wurde in Streamlit Secrets noch nicht gefunden.")
         return []
     raw, _ = _read_github_csv(headers)
     if not raw:
@@ -68,6 +69,7 @@ def load_archive_rows():
 def sync_completed_alarms(alarm_log):
     headers = _gh_headers()
     if not headers:
+        st.warning("⚠️ GITHUB_TOKEN wurde in Streamlit Secrets nicht gefunden.")
         return
     to_save = [
         r for r in alarm_log
@@ -109,8 +111,8 @@ def sync_completed_alarms(alarm_log):
         if resp.status_code in (200, 201):
             for r in to_save:
                 r["_archived"] = True
-            st.toast("✅ alarme_archiv.csv auf GitHub aktualisiert!")
+            st.toast("✅ alarme_archiv.csv auf GitHub gespeichert!")
         else:
-         st.warning(f"GitHub-Archiv Hinweis ({resp.status_code}): {resp.text[:160]}")
+            st.warning(f"GitHub-Archiv Hinweis ({resp.status_code}): {resp.text[:160]}")
     except Exception as e:
         st.warning(f"GitHub-Archiv Fehler: {e}")
