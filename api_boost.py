@@ -1,9 +1,35 @@
+from datetime import datetime
 import unicodedata
+from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
 
 ODDS_BASE = ".".join(("https://api", "the-odds-api", "com")) + "/v4"
 APIFB_BASE = ".".join(("https://v3", "football", "api-sports", "io"))
+
+APIFB_TO_ESPN = {
+    ("Denmark", "Superliga"): ("den.1", "🇩🇰 Dänemark Superliga"),
+    ("Norway", "Eliteserien"): ("nor.1", "🇳🇴 Norwegen Eliteserien"),
+    ("Sweden", "Allsvenskan"): ("swe.1", "🇸🇪 Schweden Allsvenskan"),
+    ("Poland", "Ekstraklasa"): ("pol.1", "🇵🇱 Polen Ekstraklasa"),
+    ("Greece", "Super League 1"): ("gre.1", "🇬🇷 Griechenland Super League"),
+    ("Croatia", "HNL"): ("cro.1", "🇭🇷 Kroatien HNL"),
+    ("Serbia", "Super Liga"): ("srb.1", "🇷🇸 Serbien Super Liga"),
+    ("Hungary", "NB I"): ("hun.1", "🇭🇺 Ungarn NB I"),
+    ("Bulgaria", "First League"): ("bul.1", "🇧🇬 Bulgarien First League"),
+    ("Mexico", "Liga MX"): ("mex.1", "🇲🇽 Mexiko Liga MX"),
+    ("Colombia", "Primera A"): ("col.1", "🇨🇴 Kolumbien Primera A"),
+    ("Chile", "Primera Division"): ("chi.1", "🇨🇱 Chile Primera División"),
+    ("Japan", "J1 League"): ("jpn.1", "🇯🇵 Japan J1 League"),
+    ("South-Korea", "K League 1"): ("kor.1", "🇰🇷 Südkorea K League 1"),
+    ("Germany", "DFB Pokal"): ("ger.dfb_pokal", "🇩🇪 DFB-Pokal"),
+    ("England", "League Cup"): ("eng.league_cup", "🏴󠁧󠁢󠁥󠁮󠁧󠁿 EFL Carabao Cup"),
+    ("World", "UEFA Champions League"): ("uefa.champions", "🇪🇺 Champions League"),
+    ("World", "UEFA Europa League"): ("uefa.europa", "🇪🇺 Europa League"),
+    ("World", "UEFA Europa Conference League"): ("uefa.europa.conf", "🇪🇺 Conference League"),
+    ("World", "Copa Libertadores"): ("conmebol.libertadores", "🌎 Copa Libertadores"),
+    ("World", "Copa Sudamericana"): ("conmebol.sudamericana", "🌎 Copa Sudamericana"),
+}
 
 
 def _get_secret(name):
@@ -47,27 +73,58 @@ def _fetch_odds_snapshot(api_key):
 
 
 @st.cache_data(ttl=43200, show_spinner=False)
-def _fetch_apifb_status(api_key):
+def _fetch_apifb_daily_leagues(api_key, date_str):
     if not api_key:
-        return None
+        return {}, None
     try:
         r = requests.get(
-            f"{APIFB_BASE}/status",
+            f"{APIFB_BASE}/fixtures",
             headers={"x-apisports-key": api_key},
-            timeout=6,
+            params={"date": date_str},
+            timeout=8,
         )
         rem = r.headers.get("x-ratelimit-requests-remaining")
-        if rem is not None:
-            return int(float(rem))
-        data = r.json().get("response", {}).get("requests", {})
-        cur = int(data.get("current", 0))
-        lim = int(data.get("limit_day", 100))
-        return max(0, lim - cur)
+        rem_int = int(float(rem)) if rem is not None else None
+        if r.status_code != 200:
+            return {}, rem_int if rem_int is not None else 0
+        found = {}
+        for item in r.json().get("response", ()):
+            lg = item.get("league", {})
+            key = (lg.get("country", ""), lg.get("name", ""))
+            if key in APIFB_TO_ESPN:
+                slug, label = APIFB_TO_ESPN[key]
+                found[slug] = label
+        return found, rem_int
     except Exception:
-        return None
+        return {}, None
 
 
-def get_api_status_line():
+def get_dynamic_leagues(base_leagues, base_names):
+    apifb_key = _get_secret("APIFOOTBALL_KEY")
+    if not apifb_key or st.session_state.get("apifb_empty"):
+        return base_leagues, base_names, 0
+    rem_known = st.session_state.get("apifb_rem")
+    if isinstance(rem_known, int) and rem_known <= 5:
+        st.session_state["apifb_empty"] = True
+        return base_leagues, base_names, 0
+
+    today_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+    extra_map, rem = _fetch_apifb_daily_leagues(apifb_key, today_de)
+    if rem is not None:
+        st.session_state["apifb_rem"] = rem
+        if rem <= 5:
+            st.session_state["apifb_empty"] = True
+
+    merged_names = dict(base_names)
+    added = []
+    for slug, label in extra_map.items():
+        if slug not in merged_names:
+            merged_names[slug] = label
+            added.append(slug)
+    return tuple(base_leagues) + tuple(added), merged_names, len(added)
+
+
+def get_api_status_line(extra_count=0):
     odds_key = _get_secret("ODDS_API_KEY")
     apifb_key = _get_secret("APIFOOTBALL_KEY")
     if not odds_key and not apifb_key:
@@ -87,11 +144,12 @@ def get_api_status_line():
             parts.append(f"💎 Odds-API: {r_disp}/500 Credits übrig")
 
     if apifb_key:
-        rem_fb = _fetch_apifb_status(apifb_key)
-        if rem_fb is not None:
-            st.session_state["apifb_rem"] = rem_fb
-        fb_disp = st.session_state.get("apifb_rem", "?")
-        parts.append(f"⚽ API-Football: {fb_disp}/100 heute übrig")
+        if st.session_state.get("apifb_empty"):
+            parts.append("🟡 API-Football: Limit erreicht (Fallback ESPN)")
+        else:
+            fb_disp = st.session_state.get("apifb_rem", "?")
+            plus_txt = f" (+{extra_count} Tages-Ligen)" if extra_count > 0 else ""
+            parts.append(f"⚽ API-Football: {fb_disp}/100 heute übrig{plus_txt}")
 
     return " | ".join(parts)
 
