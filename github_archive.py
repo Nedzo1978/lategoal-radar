@@ -50,7 +50,7 @@ def load_archive_rows():
     lines = [ln.strip() for ln in raw.lstrip("\ufeff").splitlines() if ln.strip()]
     if len(lines) <= 1:
         return []
-    hdr = lines[0].split(";")
+    hdr = lines.split(";")
     rows = []
     for ln in reversed(lines[1:]):
         vals = ln.split(";")
@@ -72,13 +72,11 @@ def sync_completed_alarms(alarm_log):
         if not r.get("_archived")
         and ("Treffer" in r.get("Ergebnis", "") or "Daneben" in r.get("Ergebnis", ""))
     ]
-    if not to_save:
-        raw_chk, _ = _read_github_csv(headers)
-        if raw_chk and "Datum;Uhrzeit" in raw_chk and "\n" in raw_chk.strip():
-            return
 
     raw, sha = _read_github_csv(headers)
     if raw is None:
+        return
+    if not to_save and sha is not None:
         return
 
     today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
@@ -89,10 +87,16 @@ def sync_completed_alarms(alarm_log):
         new_lines.append(";".join(vals))
 
     updated_text = raw if raw.endswith("\n") else raw + "\n"
-    updated_text += "\n".join(new_lines) + "\n"
+    if new_lines:
+        updated_text += "\n".join(new_lines) + "\n"
 
+    msg = (
+        f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme"
+        if to_save
+        else "Auto-Archiv: alarme_archiv.csv initialisiert"
+    )
     payload = {
-        msg = f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme" if to_save else "Auto-Archiv: alarme_archiv.csv initialisiert"
+        "message": msg,
         "content": base64.b64encode(updated_text.encode("utf-8-sig")).decode("ascii"),
     }
     if sha:
@@ -103,7 +107,7 @@ def sync_completed_alarms(alarm_log):
         if resp.status_code in (200, 201):
             for r in to_save:
                 r["_archived"] = True
-            st.toast("✅ In alarme_archiv.csv auf GitHub gespeichert!")
+            st.toast("✅ alarme_archiv.csv auf GitHub aktualisiert!")
         else:
             st.warning(f"GitHub-Archiv Hinweis ({resp.status_code}): {resp.json().get('message', '')}")
     except Exception as e:
