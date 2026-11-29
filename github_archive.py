@@ -35,8 +35,9 @@ def _read_github_csv(headers):
             return raw, data.get("sha")
         if r.status_code == 404:
             return "\ufeff" + ";".join(CSV_COLS) + "\n", None
-    except Exception:
-        pass
+        st.warning(f"GitHub-Lesen ({r.status_code}): {r.json().get('message', '')}")
+    except Exception as e:
+        st.warning(f"GitHub-Verbindung: {e}")
     return None, None
 
 
