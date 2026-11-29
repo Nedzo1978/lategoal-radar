@@ -373,7 +373,7 @@ for row in st.session_state["alarm_log"]:
         akt_tore = gm["th"] + gm["tg"]
         is_hz1 = "1. HZ" in row.get("Tipp", "")
         hz1_vorbei = is_hz1 and (
-            gm["min"] > 45 or gm["det"] in ("HT", "Halftime") or gm["state"] == "post"
+            gm["min"] > 50 or gm["det"] in ("HT", "Halftime") or gm["state"] == "post"
         )
         if akt_tore > row.get("_tore", 0) and not hz1_vorbei:
             row["Ergebnis"] = f"✅ Treffer ({gm['th']}:{gm['tg']})"
