@@ -1,5 +1,6 @@
 import base64
 from datetime import datetime
+import json
 from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
@@ -8,6 +9,11 @@ API_URL = (
     "https://"
     + ".".join(("api", "github", "com"))
     + "/repos/Nedzo1978/lategoal-radar/contents/alarme_archiv.csv"
+)
+BANKROLL_URL = (
+    "https://"
+    + ".".join(("api", "github", "com"))
+    + "/repos/Nedzo1978/lategoal-radar/contents/bankroll.json"
 )
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
@@ -26,6 +32,40 @@ def _gh_headers():
         "Authorization": f"Bearer {tok}",
         "Accept": "application/vnd.github+json",
     }
+
+
+def load_bankroll(default=40.0):
+    headers = _gh_headers()
+    if not headers:
+        return default
+    try:
+        r = requests.get(BANKROLL_URL, headers=headers, timeout=6)
+        if r.status_code == 200 and r.text.strip():
+            raw = base64.b64decode(r.json()["content"]).decode("utf-8")
+            return float(json.loads(raw).get("bankroll", default))
+    except Exception:
+        pass
+    return default
+
+
+def save_bankroll(val):
+    headers = _gh_headers()
+    if not headers:
+        return
+    try:
+        r = requests.get(BANKROLL_URL, headers=headers, timeout=6)
+        sha = r.json().get("sha") if r.status_code == 200 else None
+        payload = {
+            "message": f"Update Bankroll: {val:.2f} EUR",
+            "content": base64.b64encode(
+                json.dumps({"bankroll": float(val)}).encode("utf-8")
+            ).decode("ascii"),
+        }
+        if sha:
+            payload["sha"] = sha
+        requests.put(BANKROLL_URL, headers=headers, json=payload, timeout=6)
+    except Exception:
+        pass
 
 
 def _read_github_csv(headers):
