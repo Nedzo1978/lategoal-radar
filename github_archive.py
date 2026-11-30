@@ -15,6 +15,11 @@ BANKROLL_URL = (
     + ".".join(("api", "github", "com"))
     + "/repos/Nedzo1978/lategoal-radar/contents/bankroll.json"
 )
+SETTINGS_URL = (
+    "https://"
+    + ".".join(("api", "github", "com"))
+    + "/repos/Nedzo1978/lategoal-radar/contents/settings.json"
+)
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
     "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
@@ -64,6 +69,43 @@ def save_bankroll(val):
         if sha:
             payload["sha"] = sha
         requests.put(BANKROLL_URL, headers=headers, json=payload, timeout=6)
+    except Exception:
+        pass
+
+
+def load_settings(defaults):
+    headers = _gh_headers()
+    if not headers:
+        return dict(defaults)
+    try:
+        r = requests.get(SETTINGS_URL, headers=headers, timeout=6)
+        if r.status_code == 200 and r.text.strip():
+            raw = base64.b64decode(r.json()["content"]).decode("utf-8")
+            saved = json.loads(raw)
+            merged = dict(defaults)
+            merged.update(saved)
+            return merged
+    except Exception:
+        pass
+    return dict(defaults)
+
+
+def save_settings(cfg):
+    headers = _gh_headers()
+    if not headers:
+        return
+    try:
+        r = requests.get(SETTINGS_URL, headers=headers, timeout=6)
+        sha = r.json().get("sha") if r.status_code == 200 else None
+        payload = {
+            "message": "Update Radar-Settings",
+            "content": base64.b64encode(
+                json.dumps(cfg, ensure_ascii=False).encode("utf-8")
+            ).decode("ascii"),
+        }
+        if sha:
+            payload["sha"] = sha
+        requests.put(SETTINGS_URL, headers=headers, json=payload, timeout=6)
     except Exception:
         pass
 
