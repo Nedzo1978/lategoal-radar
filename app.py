@@ -282,10 +282,7 @@ with st.expander("⚙️ Alarm-Kriterien & Bankroll anpassen", expanded=False):
     if bankroll != st.session_state["saved_bankroll"]:
         st.session_state["saved_bankroll"] = bankroll
         save_bankroll(bankroll)
-    risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, 0.5)
-    einsatz_empf = max(0.5, math.floor((bankroll * (risiko_pct / 100.0)) * 10 + 1e-9) / 10)
-    st.caption(f"👉 Aktuelle Einsatz-Empfehlung: **{einsatz_empf:.2f} €** ({risiko_pct:.1f}% von {bankroll:.2f} €)")
-    risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, 0.5)
+    risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, step=0.5)
     einsatz_empf = max(0.5, math.floor((bankroll * (risiko_pct / 100.0)) * 10 + 1e-9) / 10)
     st.caption(f"👉 Aktuelle Einsatz-Empfehlung: **{einsatz_empf:.2f} €** ({risiko_pct:.1f}% von {bankroll:.2f} €)")
     
