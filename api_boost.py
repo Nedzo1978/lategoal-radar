@@ -141,8 +141,6 @@ def get_sportmonks_boost(heim, gast):
         if (hn and (hn in m["hn"] or m["hn"] in hn)) and (an and (an in m["an"] or m["an"] in an)):
             return m
     return None
-
-
 @st.cache_data(ttl=2700, show_spinner=False)
 def _fetch_odds_snapshot(api_key):
     if not api_key:
@@ -165,6 +163,50 @@ def _fetch_odds_snapshot(api_key):
         return tuple(r.json()), rem_int
     except Exception:
         return (), None
+
+
+def check_alarm_value(heim, gast, tore_gesamt=0):
+    odds_key = _get_secret("ODDS_API_KEY")
+    if not odds_key or st.session_state.get("odds_empty"):
+        return None
+    rem_known = st.session_state.get("odds_rem")
+    if isinstance(rem_known, int) and rem_known <= 2:
+        st.session_state["odds_empty"] = True
+        return None
+
+    events, rem = _fetch_odds_snapshot(odds_key)
+    if rem is not None:
+        st.session_state["odds_rem"] = rem
+        if rem <= 2:
+            st.session_state["odds_empty"] = True
+
+    if not events:
+        return None
+
+    hn, an = _norm(heim), _norm(gast)
+    target_line = float(tore_gesamt) + 0.5
+    for ev in events:
+        ev_h = _norm(ev.get("home_team", ""))
+        ev_a = _norm(ev.get("away_team", ""))
+        if not ((hn and (hn in ev_h or ev_h in hn)) and (an and (an in ev_a or ev_a in an))):
+            continue
+
+        prices = []
+        for bm in ev.get("bookmakers", ()):
+            for mkt in bm.get("markets", ()):
+                if mkt.get("key") != "totals":
+                    continue
+                for out in mkt.get("outcomes", ()):
+                    if out.get("name") == "Over" and float(out.get("point", -1)) == target_line:
+                        prices.append(float(out.get("price", 0)))
+        if prices:
+            avg_odds = round(sum(prices) / len(prices), 2)
+            return {
+                "line": target_line,
+                "over_odds": avg_odds,
+                "has_value": avg_odds >= 1.55,
+            }
+    return None
 
 
 @st.cache_data(ttl=43200, show_spinner=False)
