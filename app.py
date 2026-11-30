@@ -1,716 +1,199 @@
-from concurrent.futures import ThreadPoolExecutor
+import base64
 from datetime import datetime
-import io
-from itertools import islice
-import math
-import struct
-import time
-import wave
+import json
 from zoneinfo import ZoneInfo
-from gtts import gTTS
-import plotly.graph_objects as go
 import requests
 import streamlit as st
-from streamlit_autorefresh import st_autorefresh
-from github_archive import load_archive_rows, sync_completed_alarms, load_bankroll, save_bankroll
-from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues
 
-st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
-st_autorefresh(interval=60000, key="datarefresh")
-if "history" not in st.session_state:
-    st.session_state["history"] = {}
-if "saved_bankroll" not in st.session_state:
-    st.session_state["saved_bankroll"] = load_bankroll(40.0)   
-if "alarm_log" not in st.session_state:
-    st.session_state["alarm_log"] = load_archive_rows()
-if "spoken_keys" not in st.session_state:
-    st.session_state["spoken_keys"] = {}
-if "goal_spoken" not in st.session_state:
-    st.session_state["goal_spoken"] = set()
-
-try:
-    TG_TOKEN = st.secrets.get("TG_TOKEN", "").strip()
-    TG_CHAT_ID = str(st.secrets.get("TG_CHAT_ID", "")).strip()
-except Exception:
-    TG_TOKEN, TG_CHAT_ID = "", ""
-
-
-def send_telegram(msg):
-    if TG_TOKEN and TG_TOKEN != "DEIN_TELEGRAM_BOT_TOKEN" and TG_CHAT_ID:
-        try:
-            tg_dom = ".".join(("https://api", "telegram", "org"))
-            u = f"{tg_dom}/bot{TG_TOKEN}/sendMessage"
-            requests.post(
-                u,
-                json={"chat_id": TG_CHAT_ID, "text": msg, "parse_mode": "HTML"},
-                timeout=4,
-            )
-        except Exception:
-            pass
-
-
-def html(t):
-    st.markdown(
-        t.replace("[[", "<").replace("]]", ">"), unsafe_allow_html=True
-    )
-
-
-def make_beep_wav():
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(22050)
-        frames = bytearray()
-        for freq, dur in ((880, 0.15), (0, 0.05), (1150, 0.25)):
-            for i in range(int(22050 * dur)):
-                val = (
-                    int(16000 * math.sin(2 * math.pi * freq * i / 22050))
-                    if freq > 0
-                    else 0
-                )
-                frames += struct.pack("<h", val)
-        wf.writeframes(bytes(frames))
-    return buf.getvalue()
-
-
-def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
-    try:
-        tts = gTTS(text=txt, lang="de")
-        mp3_buf = io.BytesIO()
-        tts.write_to_fp(mp3_buf)
-        st.audio(mp3_buf.getvalue(), format="audio/mp3", autoplay=True)
-    except Exception:
-        st.audio(make_beep_wav(), format="audio/wav", autoplay=True)
-
-
-html("""[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }
-.stApp { background-color: #0b0719; color: #fff; }
-[data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }
-[data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p { color: #ffffff !important; }
-.stButton > button, .stDownloadButton > button { background-color: #2a1b54 !important; color: #ffffff !important; border: 1px solid #7c4dff !important; }
-.card { background-color: #161032; border: 1px solid #4c2a85; border-radius: 12px; padding: 20px; margin-bottom: 15px; }
-.alarm-box { background-color: #0d3b26; border: 2px solid #00e676; border-radius: 10px; padding: 15px; text-align: center; color: #00e676; font-size: 20px; font-weight: bold; }
-.bet-box { background-color: #2b2310; border: 2px solid #ffd54f; border-radius: 10px; padding: 15px; text-align: center; }
-[[/style]]""")
-
-BASE_URL = (
-    ".".join(("https://site", "api", "espn", "com"))
-    + "/apis/site/v2/sports/soccer"
+API_URL = (
+    "https://"
+    + ".".join(("api", "github", "com"))
+    + "/repos/Nedzo1978/lategoal-radar/contents/alarme_archiv.csv"
+)
+BANKROLL_URL = (
+    "https://"
+    + ".".join(("api", "github", "com"))
+    + "/repos/Nedzo1978/lategoal-radar/contents/bankroll.json"
+)
+SETTINGS_URL = (
+    "https://"
+    + ".".join(("api", "github", "com"))
+    + "/repos/Nedzo1978/lategoal-radar/contents/settings.json"
+)
+CSV_COLS = (
+    "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
+    "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
 )
 
 
-def num(v):
+def _gh_headers():
     try:
-        return int(float(str(v).replace("%", "").strip()))
+        tok = st.secrets.get("GITHUB_TOKEN", "").strip()
     except Exception:
-        return 0
-
-
-def get_live_odds(heim, gast, minute, tore_gesamt, state):
-    if state != "in":
-        return 0.0, ""
-    if minute <= 43:
-        rest_hz = max(48 - minute, 3)
-        tor_rate = 0.036 + (min(tore_gesamt, 4) * 0.002)
-        prob = 1 - ((1 - tor_rate) ** rest_hz)
-        quote = 1 / max(prob * 1.06, 0.25)
-        return (
-            max(1.25, min(round(quote, 2), 4.50)),
-            f"1. HZ Über {tore_gesamt + 0.5}",
-        )
-
-    zusatz_min = 2 if tore_gesamt >= 4 else 0
-    rest_min = max((95 + zusatz_min) - minute, 4)
-    tor_rate = (
-        0.032 + (0.008 if minute >= 70 else 0.0) + (min(tore_gesamt, 6) * 0.002)
-    )
-    prob = 1 - ((1 - tor_rate) ** rest_min)
-    quote = 1 / max(prob * 1.06, 0.25)
-    return (
-        max(1.12, min(round(quote, 2), 4.50)),
-        f"Über {tore_gesamt + 0.5}",
-    )
-
-
-def calc_trend(eid, d, state):
-    now = time.time()
-    h = st.session_state["history"].setdefault(eid, [])
-    h.append((now, d))
-    h[:] = list((t, val) for (t, val) in h if now - t <= 900)
-    old = list(val for (t, val) in h if now - t >= 480)
-    if state == "in" and old:
-        return d - next(iter(old))
-    return max((d - 60) // 2, 4) if d >= 60 else -4
-
-
-def get_stats(code, eid):
-    try:
-        teams = (
-            requests.get(f"{BASE_URL}/{code}/summary?event={eid}", timeout=6)
-            .json()
-            .get("boxscore", {})
-            .get("teams", ())
-        )
-        return tuple(
-            {
-                i["name"]: i.get("displayValue", "0")
-                for i in teams[x].get("statistics", ())
-            }
-            for x in (0, 1)
-        )
-    except Exception:
-        return ({}, {})
-def analyze(ev):
-    comp = next(iter(ev["competitions"]))
-    comps_tuple = tuple(comp["competitors"])
-    ch, ca = next(iter(comps_tuple)), comps_tuple[-1]
-    ln, lc = ev.get("_liga_label") or ev.get("league", {}).get(
-        "name"
-    ) or "International", ev.get("league", {}).get("slug") or "all"
-    det, state = (
-        ev["status"]["type"]["shortDetail"],
-        ev["status"]["type"]["state"],
-    )
-    det_clean = str(det).replace("'", "").strip()
-    if "+" in det_clean:
-        minute = sum(int(p) for p in det_clean.split("+") if p.isdigit())
-    else:
-        clk = ev["status"].get("displayClock", "0'").replace("'", "").split(":")
-        minute = 90 if state == "post" else (45 if det == "HT" else num(next(iter(clk))))
-    heim, gast = ch["team"]["displayName"], ca["team"]["displayName"]
-    th, tg = num(ch.get("score", 0)), num(ca.get("score", 0))
-    sh, sa = get_stats(lc, ev["id"])
-    hb, gb = num(sh.get("possessionPct", 50)), num(sa.get("possessionPct", 50))
-    hs, gs = num(sh.get("totalShots", 0)), num(sa.get("totalShots", 0))
-    hc, gc = num(sh.get("wonCorners", 0)), num(sa.get("wonCorners", 0))
-    hst, gst = num(sh.get("shotsOnTarget", 0)), num(sa.get("shotsOnTarget", 0))
-    ha, ga = (
-        num(sh.get("totalPasses", 0)) // 10,
-        num(sa.get("totalPasses", 0)) // 10,
-    )
-
-    sot_ges = hst + gst
-    daneben = max((hs + gs) - sot_ges, 0)
-    ecken_ges = hc + gc
-    basis = (sot_ges * 5.5) + (daneben * 1.5) + (ecken_ges * 2.5)
-    tempo = basis / max(minute, 6)
-    diff = abs(th - tg)
-    faktor = (
-        1.15
-        if diff == 0
-        else (1.10 if diff == 1 else (0.75 if diff >= 3 else 1.0))
-    )
-    bonus = 8 if max(hb, gb) >= 65 else 0
-    druck = min(int((tempo * 55 * faktor) + bonus), 100)
-
-    h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2)
-    g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2)
-    h_dom = int((h_pwr / max(h_pwr + g_pwr, 1)) * 100)
-    dom_team = (
-        f"🔥 {heim} ({h_dom}%)"
-        if h_dom >= 60
-        else (
-            f"🔥 {gast} ({100-h_dom}%)"
-            if h_dom <= 40
-            else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)"
-        )
-    )
-
+        tok = ""
+    if not tok:
+        return None
     return {
-        "id": ev["id"],
-        "ln": ln,
-        "state": state,
-        "det": det,
-        "min": minute,
-        "heim": heim,
-        "gast": gast,
-        "th": th,
-        "tg": tg,
-        "hb": hb,
-        "gb": gb,
-        "hs": hs,
-        "gs": gs,
-        "hc": hc,
-        "gc": gc,
-        "hst": hst,
-        "gst": gst,
-        "ha": ha,
-        "ga": ga,
-        "druck": druck,
-        "dom_team": dom_team,
+        "Authorization": f"Bearer {tok}",
+        "Accept": "application/vnd.github+json",
     }
 
 
-c1, c2 = st.columns((3, 1))
-with c1:
-    html("# ⚽ LateGoal Radar [[span style='color:#b388ff']]2.0[[/span]]")
-    st.caption(
-        "Ganzspiel-Scanner • 1. & 2. HZ Quoten • Auto-Ergebnis-Check • Telegram"
-    )
-    st.caption(get_api_status_line(globals().get("EXTRA_LIGA_COUNT", 0)))
-with c2:
-    html("[[br]]")
-    if st.button("🔊 Alarm & Sprache testen"):
-        play_alarm("System aktiv! Sprachausgabe und Telegram sind bereit.")
-        send_telegram("✅ <b>LateGoal Radar 2.0 Test:</b> Deine Telegram-Verbindung funktioniert!")
-        if TG_TOKEN and TG_CHAT_ID:
-            st.toast("📲 Telegram-Testnachricht gesendet!")
-        else:
-            st.warning("⚠️ TG_TOKEN oder TG_CHAT_ID fehlt noch in den Secrets.")
-
-profil = st.radio(
-    "Filter-Profil:",
-    ("⚡ Standard (Wochentags)", "🔥 Samstag Scharf-Modus"),
-    horizontal=True,
-)
-scharf = profil == "🔥 Samstag Scharf-Modus"
-
-with st.expander("⚙️ Alarm-Kriterien & Bankroll anpassen", expanded=False):
-    sc1, sc2 = st.columns(2)
-    min_druck = sc1.slider("Mindest-Druckbewertung:", 50, 95, 78 if scharf else 68)
-    min_quote = sc2.slider("Mindest-Quote:", 1.10, 2.50, 1.65 if scharf else 1.50, step=0.05)
-    sc3, sc4 = st.columns(2)
-    start_hz1 = sc3.slider("Start 1. HZ (ab Minute):", 1, 40, 27 if scharf else 20)
-    stop_hz1 = sc4.slider("Stopp 1. HZ (max. Minute):", 30, 45, 38)
-    sc5, sc6 = st.columns(2)
-    start_hz2 = sc5.slider("Start 2. HZ (ab Minute):", 46, 80, 67 if scharf else 60)
-    stop_hz2 = sc6.slider("Stopp 2. HZ (max. Minute):", 75, 90, 82)
-    nur_knapp = st.checkbox(
-        "Nur knappe Spielstände (max. 1 Tor Unterschied)", value=True
-    )
-    st.divider()
-    bc1, bc2 = st.columns(2)
-    bankroll = bc1.number_input(
-        "💰 Aktuelle Bankroll (€):",
-        min_value=5.0,
-        value=float(st.session_state["saved_bankroll"]),
-        step=1.0,
-    )
-    if bankroll != st.session_state["saved_bankroll"]:
-        st.session_state["saved_bankroll"] = bankroll
-        save_bankroll(bankroll)
-    risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, step=0.5)
-    einsatz_empf = max(0.5, math.floor((bankroll * (risiko_pct / 100.0)) * 10 + 1e-9) / 10)
-    st.caption(f"👉 Aktuelle Einsatz-Empfehlung: **{einsatz_empf:.2f} €** ({risiko_pct:.1f}% von {bankroll:.2f} €)")
-    
-EXTRA_LEAGUES = (
-    "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
-    "esp.copa_del_rey", "ita.coppa_italia", "eng.5", "por.1", "eng.1",
-    "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
-    "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
-    "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
-    "chn.1", "bra.1", "arg.1", "usa.1",
-    "fra.coupe_de_france", "uefa.champions", "uefa.europa",
-    "uefa.europa.conf",
-)
-
-LEAGUE_NAMES = {
-    "ger.1": "🇩🇪 Bundesliga",
-    "ger.2": "🇩🇪 2. Bundesliga",
-    "ger.3": "🇩🇪 3. Liga",
-    "ger.dfb_pokal": "🇩🇪 DFB-Pokal",
-    "aut.1": "🇦🇹 Österreich Bundesliga",
-    "sui.1": "🇨🇭 Schweiz Super League",
-    "eng.1": "🇬🇧 Premier League",
-    "eng.2": "🇬🇧 Championship",
-    "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿 FA Cup",
-    "sco.tennents": "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scottish Cup",
-    "sco.1": "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Schottland Premiership",
-    "ita.1": "🇮🇹 Serie A",
-    "ita.2": "🇮🇹 Serie B",
-    "esp.1": "🇪🇸 LaLiga",
-    "esp.2": "🇪🇸 LaLiga 2",
-    "fra.1": "🇫🇷 Ligue 1",
-    "esp.copa_del_rey": "🇪🇸 Copa del Rey",
-    "ita.coppa_italia": "🇮🇹 Coppa Italia",
-    "eng.5": "🏴󠁧󠁢󠁥󠁮󠁧󠁿 England National League",
-    "por.1": "🇵🇹 Portugal Liga Portugal",
-    "tur.1": "🇹🇷 Süper Lig",
-    "tur.2": "🇹🇷 TFF 1. Lig",
-    "ned.1": "🇳🇱 Eredivisie",
-    "ned.2": "🇳🇱 Eerste Divisie",
-    "bel.1": "🇧🇪 Jupiler Pro League",
-    "cze.1": "🇨🇿 Tschechien 1. Liga",
-    "rou.1": "🇷🇴 Rumänien SuperLiga",
-    "ksa.1": "🇸🇦 Saudi Pro League",
-    "isr.1": "🇮🇱 Israel Premier League",
-    "ukr.1": "🇺🇦 Ukraine Premier Liga",
-    "aus.1": "🇦🇺 Australien A-League",
-    "chn.1": "🇨🇳 China Super League",
-    "bra.1": "🇧🇷 Brasilien Série A",
-    "arg.1": "🇦🇷 Argentinien Liga Prof.",
-    "usa.1": "🇺🇸 USA MLS",
-    "fra.coupe_de_france": "🇫🇷 Coupe de France",
-    "uefa.champions": "🇪🇺 Champions League",
-    "uefa.europa": "🇪🇺 Europa League",
-    "uefa.europa.conf": "🇪🇺 Conference League",
-}
-
-EXTRA_LEAGUES, LEAGUE_NAMES, EXTRA_LIGA_COUNT = get_dynamic_leagues(EXTRA_LEAGUES, LEAGUE_NAMES)
-def fetch_board(code):
+def load_bankroll(default=40.0):
+    headers = _gh_headers()
+    if not headers:
+        return default
     try:
-        data = requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6).json()
-        board_name = next(iter(data.get("leagues", ())), {}).get("name", "")
-        evs = data.get("events", ())
-        for ev in evs:
-            slug = ev.get("league", {}).get("slug") or code
-            ev["_liga_label"] = (
-                LEAGUE_NAMES.get(slug)
-                or LEAGUE_NAMES.get(code)
-                or ev.get("league", {}).get("name")
-                or board_name
-                or "International"
-            )
-        return evs
+        r = requests.get(BANKROLL_URL, headers=headers, timeout=6)
+        if r.status_code == 200 and r.text.strip():
+            raw = base64.b64decode(r.json()["content"]).decode("utf-8")
+            return float(json.loads(raw).get("bankroll", default))
     except Exception:
-        return ()
+        pass
+    return default
 
 
-seen_ids = set()
-all_evs = []
-with ThreadPoolExecutor(max_workers=10) as ex:
-    for board in ex.map(fetch_board, EXTRA_LEAGUES):
-        for ev in board:
-            nm = ev.get("name", "")
-            if any(
-                x in nm
-                for x in ("U17", "U18", "U19", "U20", "U21", "U23", "Women")
-            ):
-                continue
-            if ev["id"] not in seen_ids:
-                seen_ids.add(ev["id"])
-                all_evs.append(ev)
+def save_bankroll(val):
+    headers = _gh_headers()
+    if not headers:
+        return
+    try:
+        r = requests.get(BANKROLL_URL, headers=headers, timeout=6)
+        sha = r.json().get("sha") if r.status_code == 200 else None
+        payload = {
+            "message": f"Update Bankroll: {val:.2f} EUR",
+            "content": base64.b64encode(
+                json.dumps({"bankroll": float(val)}).encode("utf-8")
+            ).decode("ascii"),
+        }
+        if sha:
+            payload["sha"] = sha
+        requests.put(BANKROLL_URL, headers=headers, json=payload, timeout=6)
+    except Exception:
+        pass
 
-live_raw = list(e for e in all_evs if e["status"]["type"]["state"] == "in")
-other_raw = tuple(islice((e for e in all_evs if e["status"]["type"]["state"] != "in"), 15))
-with ThreadPoolExecutor(max_workers=10) as ex:
-    analyzed = list(ex.map(analyze, tuple(live_raw) + other_raw))
-by_all_id = {g["id"]: g for g in analyzed}
-speech_queue = []
 
-for row in st.session_state["alarm_log"]:
-    if row.get("_locked"):
-        continue
-    gm = by_all_id.get(row.get("_eid"))
-    if not gm and row.get("_eid"):
-        try:
-            r_ev = requests.get(
-                f"{BASE_URL}/all/summary?event={row['_eid']}",
-                timeout=5,
-            ).json()
-            comp_ev = next(iter(r_ev.get("header", {}).get("competitions", ())), {})
-            st_ev = comp_ev.get("status", {}).get("type", {})
-            cs_ev = tuple(comp_ev.get("competitors", ()))
-            if cs_ev:
-                gm = {
-                    "heim": cs_ev.get("team", {}).get("displayName", ""),
-                    "gast": cs_ev[-1].get("team", {}).get("displayName", ""),
-                    "th": num(cs_ev.get("score", 0)),
-                    "tg": num(cs_ev[-1].get("score", 0)),
-                    "state": st_ev.get("state", ""),
-                    "det": st_ev.get("shortDetail", ""),
-                    "min": 90 if st_ev.get("state") == "post" else 0,
-                }
-        except Exception:
-            pass
-    if gm:
-        akt_tore = gm["th"] + gm["tg"]
-        is_hz1 = "1. HZ" in row.get("Tipp", "")
-        hz1_vorbei = is_hz1 and (
-            gm["min"] > 55 or gm["det"] in ("HT", "Halftime") or gm["state"] == "post"
-        )
-        if akt_tore > row.get("_tore", 0) and not hz1_vorbei:
-            row["Ergebnis"] = f"✅ Treffer ({gm['th']}:{gm['tg']})"
-            if is_hz1:
-                row["_locked"] = True
-            g_key = f"{row['_key']}_hit"
-            if g_key not in st.session_state["goal_spoken"]:
-                st.session_state["goal_spoken"].add(g_key)
-                speech_queue.append(
-                    f"Tooor! Treffer bei {gm['heim']} gegen {gm['gast']}! Neuer Stand {gm['th']} zu {gm['tg']}."
-                )
-                send_telegram(
-                    f"⚽🎉 <b>TOOOOR! TREFFER!</b>\n<b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\nTipp <b>{row['Tipp']}</b> hat getroffen!"
-                )
-        else:
-            if "Treffer" in row.get("Ergebnis", "") and not hz1_vorbei:
-                row["Ergebnis"] = "⏳ Läuft..."
-                speech_queue.append(
-                    f"Tor aberkannt! Spielstand bei {gm['heim']} gegen {gm['gast']} wieder {gm['th']} zu {gm['tg']}."
-                )
-            if gm["state"] == "post" or hz1_vorbei:
-                row["Ergebnis"] = f"❌ Daneben ({gm['th']}:{gm['tg']})"
-                row["_locked"] = True
+def load_settings(defaults):
+    headers = _gh_headers()
+    if not headers:
+        return dict(defaults)
+    try:
+        r = requests.get(SETTINGS_URL, headers=headers, timeout=6)
+        if r.status_code == 200 and r.text.strip():
+            raw = base64.b64decode(r.json()["content"]).decode("utf-8")
+            saved = json.loads(raw)
+            merged = dict(defaults)
+            merged.update(saved)
+            return merged
+    except Exception:
+        pass
+    return dict(defaults)
 
-for g in analyzed:
-    g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
-    g["quote"], g["markt"] = get_live_odds(
-        g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
+
+def save_settings(cfg):
+    headers = _gh_headers()
+    if not headers:
+        return
+    try:
+        r = requests.get(SETTINGS_URL, headers=headers, timeout=6)
+        sha = r.json().get("sha") if r.status_code == 200 else None
+        payload = {
+            "message": "Update Radar-Settings",
+            "content": base64.b64encode(
+                json.dumps(cfg, ensure_ascii=False).encode("utf-8")
+            ).decode("ascii"),
+        }
+        if sha:
+            payload["sha"] = sha
+        requests.put(SETTINGS_URL, headers=headers, json=payload, timeout=6)
+    except Exception:
+        pass
+
+
+def _read_github_csv(headers):
+    try:
+        r = requests.get(API_URL, headers=headers, timeout=8)
+        if r.status_code == 200 and r.text.strip():
+            data = r.json()
+            raw = base64.b64decode(data["content"]).decode("utf-8-sig")
+            return raw, data.get("sha")
+        if r.status_code == 404:
+            return ",".join(CSV_COLS) + "\n", None
+        st.warning(f"GitHub-Lesen ({r.status_code}): {r.text[:160]}")
+    except Exception as e:
+        st.warning(f"GitHub-Verbindung: {e}")
+    return None, None
+
+
+def load_archive_rows():
+    headers = _gh_headers()
+    if not headers:
+        return []
+    raw, _ = _read_github_csv(headers)
+    if not raw:
+        return []
+    lines = [ln.strip() for ln in raw.lstrip("\ufeff").splitlines() if ln.strip()]
+    if len(lines) <= 1:
+        return []
+    sep = "," if "," in lines[0] else ";"
+    hdr = lines[0].split(sep)
+    rows = []
+    for ln in reversed(lines[1:]):
+        vals = ln.split(sep)
+        if len(vals) == len(hdr):
+            item = dict(zip(hdr, vals))
+            item["_key"] = f"arch_{item.get('Datum','')}_{item.get('Uhrzeit','')}_{item.get('Spiel','')}_{item.get('Tipp','')}"
+            item["_locked"] = True
+            item["_archived"] = True
+            rows.append(item)
+    return rows
+
+
+def sync_completed_alarms(alarm_log):
+    headers = _gh_headers()
+    if not headers:
+        return
+    to_save = [
+        r for r in alarm_log
+        if not r.get("_archived")
+        and ("Treffer" in r.get("Ergebnis", "") or "Daneben" in r.get("Ergebnis", ""))
+    ]
+
+    raw, sha = _read_github_csv(headers)
+    if raw is None:
+        return
+    has_semicolon = ";" in raw.splitlines()[0] if raw.strip() else False
+    if not to_save and sha is not None and not has_semicolon:
+        return
+
+    clean_raw = raw.lstrip("\ufeff").replace(";", ",")
+    today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+    new_lines = []
+    for r in to_save:
+        r.setdefault("Datum", today_str)
+        vals = [str(r.get(c, "")).replace(",", " ").replace(";", " ") for c in CSV_COLS]
+        new_lines.append(",".join(vals))
+
+    updated_text = clean_raw if clean_raw.endswith("\n") else clean_raw + "\n"
+    if new_lines:
+        updated_text += "\n".join(new_lines) + "\n"
+
+    msg = (
+        f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme"
+        if to_save
+        else "Auto-Archiv: CSV-Trennzeichen auf Komma umgestellt"
     )
-    trend_ok = g["trend"] >= -3
-    zeit_ok = (
-        (start_hz1 <= g["min"] <= stop_hz1)
-        if g["min"] <= 45
-        else (start_hz2 <= g["min"] <= stop_hz2)
-    )
-    g["zeit_ok"] = zeit_ok
-    knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
-    g["alarm"] = (
-        (g["state"] == "in")
-        and zeit_ok
-        and knapp_ok
-        and (g["druck"] >= min_druck)
-        and trend_ok
-        and (g["quote"] >= min_quote)
-    )
-    if g["alarm"]:
-        hz_tag = "HT1" if "1. HZ" in str(g.get("markt", "")) else "FT"
-        log_key = f"{g['id']}_{hz_tag}"
-        if not any(
-            item.get("_key") == log_key
-            for item in st.session_state["alarm_log"]
-        ):
-            de_now = datetime.now(ZoneInfo("Europe/Berlin"))
-            st.session_state["alarm_log"].insert(
-                0,
-                {
-                    "_key": log_key,
-                    "_eid": g["id"],
-                    "_tore": g["th"] + g["tg"],
-                    "_locked": False,
-                    "_archived": False,
-                    "Datum": de_now.strftime("%Y-%m-%d"),
-                    "Uhrzeit": de_now.strftime("%H:%M"),
-                    "Profil": "Scharf" if scharf else "Standard",
-                    "Liga": g["ln"],
-                    "Spiel": f"{g['heim']} vs. {g['gast']}",
-                    "Stand": f"{g['th']}:{g['tg']}",
-                    "Min.": f"{g['min']}'",
-                    "Druck": f"{g['druck']}/100",
-                    "Trend": f"{g['trend']:+}%",
-                    "Dominanz": g.get("dom_team", ""),
-                    "Tipp": g["markt"],
-                    "Quote": f"{g['quote']:.2f}",
-                    "Ergebnis": "⏳ Läuft...",
-                },
-            )
-            send_telegram(
-                f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f}) | 💰 Einsatz: {einsatz_empf:.2f} €"
-            )
-            st.session_state["sel_id"] = g["id"]
-
-analyzed.sort(key=lambda x: x["druck"], reverse=True)
-active_alarms = list(g for g in analyzed if g["alarm"])
-if active_alarms:
-    top = next(iter(active_alarms))
-    top_hz = "HT1" if "1. HZ" in str(top.get("markt", "")) else "FT"
-    top_key = f"{top['id']}_{top_hz}"
-    cnt = st.session_state["spoken_keys"].get(top_key, 0)
-    if cnt < 2:
-        st.session_state["spoken_keys"][top_key] = cnt + 1
-        quote_ansage = str(f"{top['quote']:.2f}").replace(".", " Punkt ")
-        speech_queue.insert(
-            0,
-            f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, {top['markt']} Tore, Quote {quote_ansage}.",
-        )
-
-    for a in active_alarms:
-        val_txt = check_alarm_value(a)
-        html(
-            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}\') | Druck {a["druck"]} ({a["dom_team"]}) | {a["markt"]} (Quote {a["quote"]:.2f}{val_txt}) | 💰 Einsatz: {einsatz_empf:.2f} €[[/div]]'
-        )
-else:
-    st.info(
-        f"📡 Scanner aktiv ({len(live_raw)} Live-Spiele) | Zeitfenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) | 💰 Einsatz-Empfehlung: {einsatz_empf:.2f} €"
-    )
-
-if speech_queue:
-    play_alarm(" ... ".join(speech_queue))
-display_list = list(g for g in analyzed if g["state"] == "in") or analyzed
-
-live_top5 = tuple(islice((g for g in analyzed if g["state"] == "in"), 5))
-if live_top5:
-    with st.expander("🔥 Top-5-Druck-Vorschau (Live-Spiele)", expanded=False):
-        top_rows = list(
-            {
-                "Status": "🚨 Alarm" if x["alarm"] else "👀 Beobachten",
-                "Liga": x["ln"],
-                "Spiel": f"{x['heim']} vs. {x['gast']}",
-                "Stand": f"{x['th']}:{x['tg']}",
-                "Min.": f"{x['min']}'",
-                "Druck": f"{x['druck']}/100",
-                "Trend": f"{x['trend']:+} %",
-                "Dominanz": x.get("dom_team", ""),
-                "Tipp": x["markt"],
-                "Quote": f"{x['quote']:.2f}",
-            }
-            for x in live_top5
-        )
-        st.dataframe(top_rows, use_container_width=True, hide_index=True)
-
-if display_list:
-    by_id = {g["id"]: g for g in display_list}
-    ids = list(by_id.keys())
-    if (
-        "sel_id" not in st.session_state
-        or st.session_state["sel_id"] not in by_id
-    ):
-        st.session_state["sel_id"] = next(iter(ids))
-    sel_id = st.selectbox(
-        "Spiel im Detail-Radar anzeigen:",
-        ids,
-        key="sel_id",
-        format_func=lambda i: f"{'🚨' if by_id[i]['alarm'] else ('🔴' if by_id[i]['state']=='in' else '⚪')} [{by_id[i]['ln']}] {by_id[i]['heim']} {by_id[i]['th']}:{by_id[i]['tg']} {by_id[i]['gast']} ({by_id[i]['det']}) — Druck: {by_id[i]['druck']} ({by_id[i]['trend']:+}%)",
-    )
-    g = by_id[sel_id]
-else:
-    g = {
-        "ln": "Premier League (Demo)",
-        "det": "34'",
-        "min": 34,
-        "heim": "Arsenal",
-        "gast": "Man. United",
-        "th": 1,
-        "tg": 1,
-        "hb": 62,
-        "gb": 38,
-        "hs": 15,
-        "gs": 7,
-        "hc": 7,
-        "gc": 2,
-        "hst": 8,
-        "gst": 3,
-        "ha": 46,
-        "ga": 22,
-        "druck": 87,
-        "trend": 18,
-        "quote": 1.85,
-        "markt": "1. HZ Über 2.5",
-        "alarm": True,
-        "zeit_ok": True,
-        "state": "in",
-        "dom_team": "🔥 Arsenal (68%)",
+    payload = {
+        "message": msg,
+        "content": base64.b64encode(updated_text.encode("utf-8")).decode("ascii"),
     }
-stats = {
-    "Ballbesitz (%)": (g["hb"], g["gb"]),
-    "Torschüsse": (g["hs"], g["gs"]),
-    "Ecken": (g["hc"], g["gc"]),
-    "Schüsse aufs Tor": (g["hst"], g["gst"]),
-    "Angriffe": (g["ha"], g["ga"]),
-}
-col1, col2 = st.columns(2)
-with col1:
-    html(
-        f'[[div class="card"]][[div style="color:#b388ff;font-size:14px;"]]{g["ln"]} ({g["det"]}) | {g["min"]}. Min.[[/div]][[div style="display:flex;justify-content:space-around;align-items:center;margin-top:15px;"]][[h2]]{g["heim"]}[[/h2]][[h1 style="font-size:48px;"]]{g["th"]} : {g["tg"]}[[/h1]][[h2]]{g["gast"]}[[/h2]][[/div]][[/div]]'
-    )
-    st.subheader("📊 Druckbewertung")
-    cg, ct = st.columns((1.2, 1))
-    with cg:
-        fig = go.Figure(
-            go.Indicator(
-                mode="gauge+number",
-                value=g["druck"],
-                domain={"x": (0, 1), "y": (0, 1)},
-                gauge={
-                    "axis": {"range": (0, 100), "visible": False},
-                    "bar": {"color": "#00e676"},
-                    "bgcolor": "#2a214a",
-                },
-            )
-        )
-        fig.update_layout(
-            paper_bgcolor="rgba(0,0,0,0)",
-            font={"color": "white"},
-            height=180,
-            margin=dict(l=10, r=10, t=10, b=10),
-        )
-        st.plotly_chart(fig, use_container_width=True)
-    with ct:
-        dom_txt = g.get("dom_team", "⚔️ Ausgeglichen")
-        is_up = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
-        st_txt = (
-            "Steigend"
-            if g["trend"] > 0
-            else (
-                "Stabil (Max)"
-                if (g["druck"] >= 95 and g["trend"] >= 0)
-                else "Fallend"
-            )
-        )
-        st_col = "#00e676" if is_up else "#ff5252"
-        html(
-            f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{st_col};margin:0;']]{st_txt}[[/h2]][[b]]{g['trend']:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
-        )
+    if sha:
+        payload["sha"] = sha
 
-with col2:
-    html(
-        f'[[div class="card"]][[h3]]👥 Teamvergleich[[/h3]][[div style="display:flex;justify-content:space-between;background:linear-gradient(90deg,#8e1b1b 50%,#4a151b 50%);padding:8px 15px;border-radius:6px;font-weight:bold;margin-bottom:15px;"]][[span]]{g["heim"]}[[/span]][[span]]{g["gast"]}[[/span]][[/div]]'
-    )
-    for lbl, (vh, vg) in stats.items():
-        ph = int((vh / max(vh + vg, 1)) * 100)
-        html(
-            f'[[div style="margin-bottom:12px;"]][[div style="display:flex;justify-content:space-between;font-size:14px;"]][[b]]{vh}[[/b]][[span style="color:#ccc;"]]{lbl}[[/span]][[b]]{vg}[[/b]][[/div]][[div style="display:flex;height:8px;background:#2a214a;border-radius:4px;overflow:hidden;"]][[div style="width:{ph}%;background:#ff1744;"]][[/div]][[div style="width:{100-ph}%;background:#536dfe;"]][[/div]][[/div]][[/div]]'
-        )
-    html("[[/div]]")
-
-st.divider()
-st.subheader("🔔 Intelligenter Alarm")
-ac1, ac2 = st.columns((1.2, 1))
-with ac1:
-    if g["state"] == "pre":
-        st.info(
-            "⏳ Spiel hat noch nicht begonnen – Live-Scan startet automatisch zum Anpfiff."
-        )
-    else:
-        trend_check = g["trend"] >= -3
-        html(
-            '[[div class="alarm-box"]]✅ Alarm AKTIV![[/div]]'
-            if g["alarm"]
-            else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
-        )
-        st.write(
-            f"{'✅' if g.get('zeit_ok', True) else '❌'} Zeitfenster ({start_hz1}–{stop_hz1}' / {start_hz2}–{stop_hz2}') | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if trend_check else '❌'} Trend + | {'✅' if g['quote'] >= min_quote else '❌'} Quote ≥ {min_quote:.2f}"
-        )
-with ac2:
-    if g["alarm"]:
-        b_domain = ".".join(("https://www", "betano", "de"))
-        b365_domain = ".".join(("https://www", "bet365", "de"))
-        betano_url = f"{b_domain}/live/"
-        bet365_url = f"{b365_domain}/#/IP/B1"
-        html(
-            f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]{g.get("markt", "Über 0.5")} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈 | 💰 Einsatz: {einsatz_empf:.2f} €[[/b]][[br]][[br]][[a href="{betano_url}" target="_blank" style="display:inline-block;background:#ff5722;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;margin-right:8px;"]]🟠 Betano öffnen[[/a]][[a href="{bet365_url}" target="_blank" style="display:inline-block;background:#007b5e;color:#ffd54f;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;"]]🟢 Bet365 öffnen[[/a]][[/div]]'
-        )
-sync_completed_alarms(st.session_state["alarm_log"])
-st.divider()
-l1, l2, l3 = st.columns((3, 1, 1))
-with l1:
-    st.subheader(f"📋 Alarm-Logbuch ({len(st.session_state['alarm_log'])})")
-
-if st.session_state["alarm_log"]:
-    clean_rows = list(
-        {k: v for k, v in r.items() if not str(k).startswith("_")}
-        for r in st.session_state["alarm_log"]
-    )
-    st.dataframe(clean_rows, use_container_width=True, hide_index=True)
-    heute_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
-    cols = (
-        "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
-        "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
-    )
-    csv_lines = [";".join(cols)]
-    for r in clean_rows:
-        csv_lines.append(";".join(str(r.get(c, "")) for c in cols))
-    csv_data = "\ufeff" + "\n".join(csv_lines)
-    with l2:
-        st.download_button(
-            "📥 CSV laden", csv_data, f"alarme_{heute_str}.csv", "text/csv"
-        )
-    with l3:
-        if st.button("🗑️ Logbuch leeren"):
-            st.session_state["alarm_log"] = []
-            st.rerun()
-else:
-    st.caption(
-        "Noch keine Alarme ausgelöst – sobald ein Spiel die Kriterien erfüllt, erscheint es hier automatisch."
-    )
+    try:
+        resp = requests.put(API_URL, headers=headers, json=payload, timeout=10)
+        if resp.status_code in (200, 201):
+            for r in to_save:
+                r["_archived"] = True
+    except Exception:
+        pass
