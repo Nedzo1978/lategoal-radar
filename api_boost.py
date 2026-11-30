@@ -72,11 +72,10 @@ def _fetch_sportmonks_inplay(api_key):
             },
             timeout=6,
         )
-        body = r.json()
+        body = r.json() if r.text.strip() else {}
         rem_sm = body.get("rate_limit", {}).get("remaining")
         if r.status_code != 200:
             return (), f"err_{r.status_code}", rem_sm
-
         parsed = []
         for fix in body.get("data", ()):
             parts = fix.get("participants", ())
@@ -123,8 +122,6 @@ def _fetch_sportmonks_inplay(api_key):
         return tuple(parsed), "ok", rem_sm
     except Exception:
         return (), "err", None
-
-
 def get_sportmonks_boost(heim, gast):
     sm_key = _get_secret("SPORTMONKS_KEY")
     if not sm_key:
@@ -141,6 +138,8 @@ def get_sportmonks_boost(heim, gast):
         if (hn and (hn in m["hn"] or m["hn"] in hn)) and (an and (an in m["an"] or m["an"] in an)):
             return m
     return None
+
+
 @st.cache_data(ttl=2700, show_spinner=False)
 def _fetch_odds_snapshot(api_key):
     if not api_key:
@@ -163,50 +162,6 @@ def _fetch_odds_snapshot(api_key):
         return tuple(r.json()), rem_int
     except Exception:
         return (), None
-
-
-def check_alarm_value(heim, gast, tore_gesamt=0):
-    odds_key = _get_secret("ODDS_API_KEY")
-    if not odds_key or st.session_state.get("odds_empty"):
-        return None
-    rem_known = st.session_state.get("odds_rem")
-    if isinstance(rem_known, int) and rem_known <= 2:
-        st.session_state["odds_empty"] = True
-        return None
-
-    events, rem = _fetch_odds_snapshot(odds_key)
-    if rem is not None:
-        st.session_state["odds_rem"] = rem
-        if rem <= 2:
-            st.session_state["odds_empty"] = True
-
-    if not events:
-        return None
-
-    hn, an = _norm(heim), _norm(gast)
-    target_line = float(tore_gesamt) + 0.5
-    for ev in events:
-        ev_h = _norm(ev.get("home_team", ""))
-        ev_a = _norm(ev.get("away_team", ""))
-        if not ((hn and (hn in ev_h or ev_h in hn)) and (an and (an in ev_a or ev_a in an))):
-            continue
-
-        prices = []
-        for bm in ev.get("bookmakers", ()):
-            for mkt in bm.get("markets", ()):
-                if mkt.get("key") != "totals":
-                    continue
-                for out in mkt.get("outcomes", ()):
-                    if out.get("name") == "Over" and float(out.get("point", -1)) == target_line:
-                        prices.append(float(out.get("price", 0)))
-        if prices:
-            avg_odds = round(sum(prices) / len(prices), 2)
-            return {
-                "line": target_line,
-                "over_odds": avg_odds,
-                "has_value": avg_odds >= 1.55,
-            }
-    return None
 
 
 @st.cache_data(ttl=43200, show_spinner=False)
@@ -266,9 +221,9 @@ def get_api_status_line(extra_count=0):
     odds_key = _get_secret("ODDS_API_KEY")
     apifb_key = _get_secret("APIFOOTBALL_KEY")
     if not sm_key and not odds_key and not apifb_key:
-        return "📡 Datenquelle: ESPN"
+        return "📡 Datenquelle: ESPN Live-Engine (100 % kostenlos)"
 
-    parts = []
+    parts = ["📡 ESPN aktiv"]
     if sm_key:
         sm_st = st.session_state.get("sm_status", "ok")
         sm_rem = st.session_state.get("sm_rem")
@@ -279,14 +234,68 @@ def get_api_status_line(extra_count=0):
             parts.append(f"⚡ Sportmonks v3: aktiv{rem_txt}")
 
     if odds_key:
-        odds_rem = st.session_state.get("odds_rem")
-        o_txt = f" ({odds_rem} frei)" if odds_rem is not None else ""
-        parts.append(f"📊 Odds-API{o_txt}")
+        if st.session_state.get("odds_empty"):
+            parts.append("🟡 Odds-API: 0 übrig (Auto-Fallback ESPN)")
+        else:
+            r_disp = st.session_state.get("odds_rem", "Bereit")
+            parts.append(f"💎 Odds-API: {r_disp}/500 Credits")
 
     if apifb_key:
-        apifb_rem = st.session_state.get("apifb_rem")
-        a_txt = f" ({apifb_rem} frei)" if apifb_rem is not None else ""
-        ex_txt = f" +{extra_count} Ligen" if extra_count else ""
-        parts.append(f"⚽ API-Football{ex_txt}{a_txt}")
+        if st.session_state.get("apifb_empty"):
+            parts.append("🟡 API-Football: Limit erreicht (Fallback ESPN)")
+        else:
+            fb_disp = st.session_state.get("apifb_rem", "?")
+            plus_txt = f" (+{extra_count} Tages-Ligen)" if extra_count > 0 else ""
+            parts.append(f"⚽ API-Football: {fb_disp}/100 heute übrig{plus_txt}")
 
     return " | ".join(parts)
+
+
+def check_alarm_value(g):
+    if "1. HZ" in str(g.get("markt", "")):
+        return ""
+    odds_key = _get_secret("ODDS_API_KEY")
+    if not odds_key or st.session_state.get("odds_empty"):
+        return ""
+    rem_known = st.session_state.get("odds_rem")
+    if isinstance(rem_known, int) and rem_known <= 5:
+        st.session_state["odds_empty"] = True
+        return ""
+
+    cache = st.session_state.setdefault("real_odds_cache", {})
+    gid = g.get("id", "")
+    if gid in cache:
+        return cache[gid]
+
+    events, rem = _fetch_odds_snapshot(odds_key)
+    if rem is not None:
+        st.session_state["odds_rem"] = rem
+        if rem <= 5:
+            st.session_state["odds_empty"] = True
+
+    hn, an = _norm(g.get("heim", "")), _norm(g.get("gast", ""))
+    target_line = (g.get("th", 0) + g.get("tg", 0)) + 0.5
+    best_odd = 0.0
+
+    for ev in events:
+        eh = _norm(ev.get("home_team", ""))
+        ea = _norm(ev.get("away_team", ""))
+        if (hn and (hn in eh or eh in hn)) and (an and (an in ea or ea in an)):
+            for bm in ev.get("bookmakers", ()):
+                for mkt in bm.get("markets", ()):
+                    if mkt.get("key") == "totals":
+                        for out in mkt.get("outcomes", ()):
+                            if out.get("name") == "Over" and abs(float(out.get("point", 0)) - target_line) < 0.01:
+                                best_odd = max(best_odd, float(out.get("price", 0)))
+
+    fair = float(g.get("quote", 0))
+    if best_odd > 1.01 and fair > 1.01:
+        val_pct = int(round(((best_odd / fair) - 1.0) * 100))
+        if val_pct >= 3:
+            tag = f" | 💎 Buchmacher: {best_odd:.2f} ({val_pct:+}% Value)"
+        else:
+            tag = f" | 📊 Buchmacher: {best_odd:.2f}"
+    else:
+        tag = ""
+    cache[gid] = tag
+    return tag
