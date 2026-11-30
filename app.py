@@ -565,8 +565,9 @@ for g in analyzed:
                     "Ergebnis": "⏳ Läuft...",
                 },
             )
+            val_tg = check_alarm_value(g)
             send_telegram(
-                f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f}) | 💰 Einsatz: {einsatz_empf:.2f} €"
+                f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f}{val_tg})"
             )
             st.session_state["sel_id"] = g["id"]
 
