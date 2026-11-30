@@ -48,7 +48,7 @@ def _norm(txt):
     return " ".join(s.split())
 
 
-@st.cache_data(ttl=43200, show_spinner=False)
+@st.cache_data(ttl=2700, show_spinner=False)
 def _fetch_odds_snapshot(api_key):
     if not api_key:
         return (), None
@@ -194,7 +194,10 @@ def check_alarm_value(g):
     fair = float(g.get("quote", 0))
     if best_odd > 1.01 and fair > 1.01:
         val_pct = int(round(((best_odd / fair) - 1.0) * 100))
-        tag = f" | 💎 Buchmacher: {best_odd:.2f} ({val_pct:+}% Value)" if val_pct >= 5 else f" | 📊 Markt-Quote: {best_odd:.2f}"
+        if val_pct >= 3:
+            tag = f" | 💎 Buchmacher: {best_odd:.2f} ({val_pct:+}% Value)"
+        else:
+            tag = f" | 📊 Buchmacher: {best_odd:.2f}"
     else:
         tag = ""
     cache[gid] = tag
