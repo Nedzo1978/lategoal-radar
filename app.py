@@ -353,7 +353,7 @@ EXTRA_LEAGUES = (
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
     "chn.1", "bra.1", "arg.1", "usa.1",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa",
-    "uefa.europa.conf",
+    "uefa.europa.conf","all",
 )
 
 LEAGUE_NAMES = {
