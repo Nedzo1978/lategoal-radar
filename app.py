@@ -793,6 +793,7 @@ with col1:
             height=180,
             margin=dict(l=10, r=10, t=10, b=10),
         )
+        st.plotly_chart(fig, use_container_width=True)
         with ct:
             dom_txt = g.get("dom_team", "⚔️ Ausgeglichen")
             trend = g["trend"]
