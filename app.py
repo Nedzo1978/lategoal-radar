@@ -164,13 +164,22 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
 def calc_trend(eid, d, state):
     now = time.time()
     h = st.session_state["history"].setdefault(eid, [])
-    h.append((now, d))
-    h[:] = list((t, val) for (t, val) in h if now - t <= 900)
-    old = list(val for (t, val) in h if now - t >= 480)
-    if state == "in" and old:
-        return d - next(iter(old))
-    return max((d - 60) // 2, 4) if d >= 60 else -4
 
+    h.append((now, d))
+    h[:] = [(t, val) for t, val in h if now - t <= 900]
+
+    if state != "in":
+        return 0
+
+    old = [
+        val for t, val in h
+        if 240 <= now - t <= 360
+    ]
+
+    if not old:
+        return 0
+
+    return d - old[-1]
 
 def get_stats(code, eid):
     try:
@@ -784,23 +793,23 @@ with col1:
             height=180,
             margin=dict(l=10, r=10, t=10, b=10),
         )
-        st.plotly_chart(fig, use_container_width=True)
-    with ct:
-        dom_txt = g.get("dom_team", "⚔️ Ausgeglichen")
-        is_up = g["trend"] > 0 or (g["druck"] >= 95 and g["trend"] >= 0)
-        st_txt = (
-            "Steigend"
-            if g["trend"] > 0
-            else (
-                "Stabil (Max)"
-                if (g["druck"] >= 95 and g["trend"] >= 0)
-                else "Fallend"
+        with ct:
+            dom_txt = g.get("dom_team", "⚔️ Ausgeglichen")
+            trend = g["trend"]
+
+            if trend > 2:
+                st_txt = "Steigend"
+                st_col = "#00e676"
+            elif trend < -2:
+                st_txt = "Fallend"
+                st_col = "#ff5252"
+            else:
+                st_txt = "Stabil"
+                st_col = "#ffd54f"
+
+            html(
+                f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{st_col};margin:0;']]{st_txt}[[/h2]][[b]]{trend:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
             )
-        )
-        st_col = "#00e676" if is_up else "#ff5252"
-        html(
-            f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{st_col};margin:0;']]{st_txt}[[/h2]][[b]]{g['trend']:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
-        )
 
 with col2:
     html(
