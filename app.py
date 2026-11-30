@@ -362,14 +362,14 @@ if new_cfg != st.session_state["saved_cfg"]:
     save_settings(new_cfg)
 
 EXTRA_LEAGUES = (
-    "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
+    "all","ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
     "esp.copa_del_rey", "ita.coppa_italia", "eng.5", "por.1", "eng.1",
     "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
     "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
     "chn.1", "bra.1", "arg.1", "usa.1",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa",
-    "uefa.europa.conf","all",
+    "uefa.europa.conf",
 )
 
 LEAGUE_NAMES = {
