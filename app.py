@@ -20,7 +20,7 @@ from github_archive import (
     load_settings,
     save_settings,
 )
-from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues
+from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues, get_sportmonks_boost
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
@@ -203,19 +203,29 @@ def analyze(ev):
     heim, gast = ch["team"]["displayName"], ca["team"]["displayName"]
     th, tg = num(ch.get("score", 0)), num(ca.get("score", 0))
     sh, sa = get_stats(lc, ev["id"])
-    hb, gb = num(sh.get("possessionPct", 50)), num(sa.get("possessionPct", 50))
-    hs, gs = num(sh.get("totalShots", 0)), num(sa.get("totalShots", 0))
-    hc, gc = num(sh.get("wonCorners", 0)), num(sa.get("wonCorners", 0))
-    hst, gst = num(sh.get("shotsOnTarget", 0)), num(sa.get("shotsOnTarget", 0))
-    ha, ga = (
-        num(sh.get("totalPasses", 0)) // 10,
-        num(sa.get("totalPasses", 0)) // 10,
-    )
+    sm = get_sportmonks_boost(heim, gast) if state == "in" else None
+    sm_h = sm["h"] if sm else {}
+    sm_a = sm["a"] if sm else {}
+
+    hb = sm_h.get("possession") or num(sh.get("possessionPct", 50))
+    gb = sm_a.get("possession") or num(sa.get("possessionPct", 50))
+    hs = sm_h.get("shots_total") or num(sh.get("totalShots", 0))
+    gs = sm_a.get("shots_total") or num(sa.get("totalShots", 0))
+    hc = sm_h.get("corners") or num(sh.get("wonCorners", 0))
+    gc = sm_a.get("corners") or num(sa.get("wonCorners", 0))
+    hst = sm_h.get("shots_on_target") or num(sh.get("shotsOnTarget", 0))
+    gst = sm_a.get("shots_on_target") or num(sa.get("shotsOnTarget", 0))
+
+    da_h, da_a = sm_h.get("dangerous_attacks", 0), sm_a.get("dangerous_attacks", 0)
+    has_da = (da_h + da_a) > 0
+    ha = da_h if has_da else (sm_h.get("attacks") or (num(sh.get("totalPasses", 0)) // 10))
+    ga = da_a if has_da else (sm_a.get("attacks") or (num(sa.get("totalPasses", 0)) // 10))
 
     sot_ges = hst + gst
     daneben = max((hs + gs) - sot_ges, 0)
     ecken_ges = hc + gc
-    basis = (sot_ges * 5.5) + (daneben * 1.5) + (ecken_ges * 2.5)
+    da_bonus_basis = ((da_h + da_a) * 0.35) if has_da else 0.0
+    basis = (sot_ges * 5.5) + (daneben * 1.5) + (ecken_ges * 2.5) + da_bonus_basis
     tempo = basis / max(minute, 6)
     diff = abs(th - tg)
     faktor = (
@@ -223,11 +233,13 @@ def analyze(ev):
         if diff == 0
         else (1.10 if diff == 1 else (0.75 if diff >= 3 else 1.0))
     )
-    bonus = 8 if max(hb, gb) >= 65 else 0
+    red_h, red_a = sm_h.get("redcards", 0), sm_a.get("redcards", 0)
+    red_bonus = 6 if (red_h != red_a) else 0
+    bonus = (8 if max(hb, gb) >= 65 else 0) + red_bonus
     druck = min(int((tempo * 55 * faktor) + bonus), 100)
 
-    h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2)
-    g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2)
+    h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2) + (da_h * 0.35)
+    g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2) + (da_a * 0.35)
     h_dom = int((h_pwr / max(h_pwr + g_pwr, 1)) * 100)
     dom_team = (
         f"🔥 {heim} ({h_dom}%)"
@@ -238,6 +250,10 @@ def analyze(ev):
             else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)"
         )
     )
+    if has_da:
+        dom_team += f" • ⚡DA {da_h}:{da_a}"
+    if red_h > 0 or red_a > 0:
+        dom_team += f" • 🟥 {red_h}:{red_a}"
 
     return {
         "id": ev["id"],
