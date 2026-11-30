@@ -263,39 +263,36 @@ def check_alarm_value(g):
         return ""
 
     cache = st.session_state.setdefault("real_odds_cache", {})
-    gid = g.get("id", "")
-    if gid in cache:
-        return cache[gid]
-
-    events, rem = _fetch_odds_snapshot(odds_key)
-    if rem is not None:
-        st.session_state["odds_rem"] = rem
-        if rem <= 5:
-            st.session_state["odds_empty"] = True
-
-    hn, an = _norm(g.get("heim", "")), _norm(g.get("gast", ""))
     target_line = (g.get("th", 0) + g.get("tg", 0)) + 0.5
-    best_odd = 0.0
+    cache_key = f"{g.get('id', '')}_{target_line}"
 
-    for ev in events:
-        eh = _norm(ev.get("home_team", ""))
-        ea = _norm(ev.get("away_team", ""))
-        if (hn and (hn in eh or eh in hn)) and (an and (an in ea or ea in an)):
-            for bm in ev.get("bookmakers", ()):
-                for mkt in bm.get("markets", ()):
-                    if mkt.get("key") == "totals":
-                        for out in mkt.get("outcomes", ()):
-                            if out.get("name") == "Over" and abs(float(out.get("point", 0)) - target_line) < 0.01:
-                                best_odd = max(best_odd, float(out.get("price", 0)))
+    if cache_key in cache:
+        best_odd = cache[cache_key]
+    else:
+        events, rem = _fetch_odds_snapshot(odds_key)
+        if rem is not None:
+            st.session_state["odds_rem"] = rem
+            if rem <= 5:
+                st.session_state["odds_empty"] = True
+
+        hn, an = _norm(g.get("heim", "")), _norm(g.get("gast", ""))
+        best_odd = 0.0
+        for ev in events:
+            eh = _norm(ev.get("home_team", ""))
+            ea = _norm(ev.get("away_team", ""))
+            if (hn and (hn in eh or eh in hn)) and (an and (an in ea or ea in an)):
+                for bm in ev.get("bookmakers", ()):
+                    for mkt in bm.get("markets", ()):
+                        if mkt.get("key") == "totals":
+                            for out in mkt.get("outcomes", ()):
+                                if out.get("name") == "Over" and abs(float(out.get("point", 0)) - target_line) < 0.01:
+                                    best_odd = max(best_odd, float(out.get("price", 0)))
+        cache[cache_key] = best_odd
 
     fair = float(g.get("quote", 0))
     if best_odd > 1.01 and fair > 1.01:
         val_pct = int(round(((best_odd / fair) - 1.0) * 100))
         if val_pct >= 3:
-            tag = f" | 💎 Buchmacher: {best_odd:.2f} ({val_pct:+}% Value)"
-        else:
-            tag = f" | 📊 Buchmacher: {best_odd:.2f}"
-    else:
-        tag = ""
-    cache[gid] = tag
-    return tag
+            return f" | 💎 Buchmacher: {best_odd:.2f} ({val_pct:+}% Value)"
+        return f" | 📊 Buchmacher: {best_odd:.2f}"
+    return ""
