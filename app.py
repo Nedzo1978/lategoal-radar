@@ -39,6 +39,8 @@ DEFAULT_CFG = {
 
 if "history" not in st.session_state:
     st.session_state["history"] = {}
+if "stat_history" not in st.session_state:
+    st.session_state["stat_history"] = {}    
 if "alarm_log" not in st.session_state:
     st.session_state["alarm_log"] = load_archive_rows()
 if "saved_bankroll" not in st.session_state:
@@ -184,6 +186,7 @@ def get_stats(code, eid):
     except Exception:
         return ({}, {})
 def analyze(ev):
+    stat_history = st.session_state["stat_history"]
     comp = next(iter(ev["competitions"]))
     comps_tuple = tuple(comp["competitors"])
     ch, ca = next(iter(comps_tuple)), comps_tuple[-1]
@@ -220,7 +223,82 @@ def analyze(ev):
     has_da = (da_h + da_a) > 0
     ha = da_h if has_da else (sm_h.get("attacks") or (num(sh.get("totalPasses", 0)) // 10))
     ga = da_a if has_da else (sm_a.get("attacks") or (num(sa.get("totalPasses", 0)) // 10))
+    now = time.time()
+    match_history = stat_history.setdefault(ev["id"], [])
 
+    match_history.append({
+        "time": now,
+        "hs": hs,
+        "gs": gs,
+        "hst": hst,
+        "gst": gst,
+        "hc": hc,
+        "gc": gc,
+        "ha": ha,
+        "ga": ga,
+    })
+
+    match_history[:] = [
+        item for item in match_history
+        if now - item["time"] <= 1200
+    ]
+    current_window = [
+        item for item in match_history
+        if now - item["time"] <= 600
+    ]
+
+    previous_window = [
+        item for item in match_history
+        if 600 < now - item["time"] <= 1200
+    ]    
+    history_ready = (
+        len(current_window) >= 2
+        and len(previous_window) >= 2
+    )
+    if history_ready:
+        first_current = current_window[0]
+        last_current = current_window[-1]
+
+        pressure_home = (
+            max(0, last_current["hst"] - first_current["hst"]) * 5
+            + max(0, last_current["hs"] - first_current["hs"]) * 2
+            + max(0, last_current["hc"] - first_current["hc"]) * 2
+            + max(0, last_current["ha"] - first_current["ha"]) * 0.3
+        )
+
+        pressure_away = (
+            max(0, last_current["gst"] - first_current["gst"]) * 5
+            + max(0, last_current["gs"] - first_current["gs"]) * 2
+            + max(0, last_current["gc"] - first_current["gc"]) * 2
+            + max(0, last_current["ga"] - first_current["ga"]) * 0.3
+        )
+    else:
+        pressure_home = None
+        pressure_away = None
+    if history_ready:
+        first_previous = previous_window[0]
+        last_previous = previous_window[-1]
+
+        previous_pressure_home = (
+            max(0, last_previous["hst"] - first_previous["hst"]) * 5
+            + max(0, last_previous["hs"] - first_previous["hs"]) * 2
+            + max(0, last_previous["hc"] - first_previous["hc"]) * 2
+            + max(0, last_previous["ha"] - first_previous["ha"]) * 0.3
+        )
+
+        previous_pressure_away = (
+            max(0, last_previous["gst"] - first_previous["gst"]) * 5
+            + max(0, last_previous["gs"] - first_previous["gs"]) * 2
+            + max(0, last_previous["gc"] - first_previous["gc"]) * 2
+            + max(0, last_previous["ga"] - first_previous["ga"]) * 0.3
+        )
+
+        pressure_trend = (
+            pressure_home + pressure_away
+            - previous_pressure_home - previous_pressure_away
+        )
+    else:
+        pressure_trend = None
     sot_ges = hst + gst
     daneben = max((hs + gs) - sot_ges, 0)
     ecken_ges = hc + gc
@@ -236,7 +314,13 @@ def analyze(ev):
     red_h, red_a = sm_h.get("redcards", 0), sm_a.get("redcards", 0)
     red_bonus = 6 if (red_h != red_a) else 0
     bonus = (8 if max(hb, gb) >= 65 else 0) + red_bonus
-    druck = min(int((tempo * 55 * faktor) + bonus), 100)
+    if history_ready:
+        druck = min(
+            int((pressure_home + pressure_away) * faktor + bonus),
+            100
+        )
+    else:
+        druck = 0
 
     h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2) + (da_h * 0.35)
     g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2) + (da_a * 0.35)
