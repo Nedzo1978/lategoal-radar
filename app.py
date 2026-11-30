@@ -190,7 +190,7 @@ def get_stats(code, eid):
     except Exception:
         return ({}, {})
 def analyze(ev):
-    stat_history = st.session_state["stat_history"]
+    stat_history = STAT_HISTORY
     comp = next(iter(ev["competitions"]))
     comps_tuple = tuple(comp["competitors"])
     ch, ca = next(iter(comps_tuple)), comps_tuple[-1]
