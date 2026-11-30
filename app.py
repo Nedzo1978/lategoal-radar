@@ -320,9 +320,10 @@ if profil != cfg.get("profil"):
 
 
 with st.expander("⚙️ Alarm-Kriterien & Bankroll anpassen", expanded=False):
-    sc1, sc2 = st.columns(2)
+    sc1, sc2, sc_mq = st.columns(3)
     min_druck = sc1.slider("Mindest-Druckbewertung:", 50, 95, int(cfg["min_druck"]))
     min_quote = sc2.slider("Mindest-Quote:", 1.10, 2.50, float(cfg["min_quote"]), step=0.05)
+    max_quote = sc_mq.slider("Max.-Quote:", 1.60, 3.00, float(cfg.get("max_quote", 2.15)), step=0.05)
     sc3, sc4 = st.columns(2)
     start_hz1 = sc3.slider("Start 1. HZ (ab Minute):", 1, 40, int(cfg["start_hz1"]))
     stop_hz1 = sc4.slider("Stopp 1. HZ (max. Minute):", 30, 45, int(cfg["stop_hz1"]))
