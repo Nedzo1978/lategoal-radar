@@ -28,8 +28,11 @@ if "spoken_keys" not in st.session_state:
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
-TG_TOKEN = st.secrets.get("9170964091:AAFV3gWfR2Q2vtBwLXcAcXEQG-heBzSEev4", "").strip()
-TG_CHAT_ID = str(st.secrets.get("6668863712", "")).strip()
+try:
+    TG_TOKEN = st.secrets.get("TG_TOKEN", "").strip()
+    TG_CHAT_ID = str(st.secrets.get("TG_CHAT_ID", "")).strip()
+except Exception:
+    TG_TOKEN, TG_CHAT_ID = "", ""
 
 
 def send_telegram(msg):
@@ -249,7 +252,12 @@ with c1:
 with c2:
     html("[[br]]")
     if st.button("🔊 Alarm & Sprache testen"):
-        play_alarm("System aktiv! Sprachausgabe ist bereit.")
+        play_alarm("System aktiv! Sprachausgabe und Telegram sind bereit.")
+        send_telegram("✅ <b>LateGoal Radar 2.0 Test:</b> Deine Telegram-Verbindung funktioniert!")
+        if TG_TOKEN and TG_CHAT_ID:
+            st.toast("📲 Telegram-Testnachricht gesendet!")
+        else:
+            st.warning("⚠️ TG_TOKEN oder TG_CHAT_ID fehlt noch in den Secrets.")
 
 profil = st.radio(
     "Filter-Profil:",
