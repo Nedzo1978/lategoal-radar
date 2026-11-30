@@ -41,7 +41,7 @@ if "history" not in st.session_state:
     st.session_state["history"] = {}
 if "stat_history" not in st.session_state:
     st.session_state["stat_history"] = {}
-stat_history = STAT_HISTORY
+STAT_HISTORY = st.session_state["stat_history"]
 if "alarm_log" not in st.session_state:
     st.session_state["alarm_log"] = load_archive_rows()
 if "saved_bankroll" not in st.session_state:
