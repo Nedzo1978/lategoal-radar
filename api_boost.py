@@ -135,13 +135,8 @@ def get_api_status_line(extra_count=0):
         if st.session_state.get("odds_empty"):
             parts.append("🟡 Odds-API: 0 übrig (Auto-Fallback ESPN)")
         else:
-            _, rem = _fetch_odds_snapshot(odds_key)
-            if rem is not None:
-                st.session_state["odds_rem"] = rem
-                if rem <= 5:
-                    st.session_state["odds_empty"] = True
-            r_disp = st.session_state.get("odds_rem", "?")
-            parts.append(f"💎 Odds-API: {r_disp}/500 Credits übrig")
+            r_disp = st.session_state.get("odds_rem", "Bereit")
+            parts.append(f"💎 Odds-API: {r_disp}/500 Credits")
 
     if apifb_key:
         if st.session_state.get("apifb_empty"):
