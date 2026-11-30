@@ -318,6 +318,7 @@ if profil != cfg.get("profil"):
     save_settings(cfg)
     st.rerun()
 
+
 with st.expander("⚙️ Alarm-Kriterien & Bankroll anpassen", expanded=False):
     sc1, sc2 = st.columns(2)
     min_druck = sc1.slider("Mindest-Druckbewertung:", 50, 95, int(cfg["min_druck"]))
@@ -350,6 +351,7 @@ new_cfg = {
     "profil": profil,
     "min_druck": min_druck,
     "min_quote": round(min_quote, 2),
+    "max_quote": round(max_quote, 2),
     "start_hz1": start_hz1,
     "stop_hz1": stop_hz1,
     "start_hz2": start_hz2,
@@ -529,7 +531,7 @@ for g in analyzed:
         and knapp_ok
         and (g["druck"] >= min_druck)
         and trend_ok
-        and (g["quote"] >= min_quote)
+        and (min_quote <= g["quote"] <= max_quote)
     )
     if g["alarm"]:
         hz_tag = "HT1" if "1. HZ" in str(g.get("markt", "")) else "FT"
@@ -737,7 +739,7 @@ with ac1:
             else "[[p]]⏳ Warte auf erfüllte Kriterien...[[/p]]"
         )
         st.write(
-            f"{'✅' if g.get('zeit_ok', True) else '❌'} Zeitfenster ({start_hz1}–{stop_hz1}' / {start_hz2}–{stop_hz2}') | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if trend_check else '❌'} Trend + | {'✅' if g['quote'] >= min_quote else '❌'} Quote ≥ {min_quote:.2f}"
+            f"{'✅' if g.get('zeit_ok', True) else '❌'} Zeitfenster ({start_hz1}–{stop_hz1}' / {start_hz2}–{stop_hz2}') | {'✅' if g['druck'] >= min_druck else '❌'} Druck ≥ {min_druck} | {'✅' if trend_check else '❌'} Trend + | {'✅' if (min_quote <= g['quote'] <= max_quote) else '❌'} Quote {min_quote:.2f}–{max_quote:.2f}"
         )
 with ac2:
     if g["alarm"]:
