@@ -12,13 +12,15 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
-from github_archive import load_archive_rows, sync_completed_alarms
+from github_archive import load_archive_rows, sync_completed_alarms, load_bankroll, save_bankroll
 from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues
 
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 if "history" not in st.session_state:
     st.session_state["history"] = {}
+if "saved_bankroll" not in st.session_state:
+    st.session_state["saved_bankroll"] = load_bankroll(40.0)   
 if "alarm_log" not in st.session_state:
     st.session_state["alarm_log"] = load_archive_rows()
 if "spoken_keys" not in st.session_state:
@@ -271,7 +273,18 @@ with st.expander("⚙️ Alarm-Kriterien & Bankroll anpassen", expanded=False):
     )
     st.divider()
     bc1, bc2 = st.columns(2)
-    bankroll = bc1.number_input("💰 Aktuelle Bankroll (€):", min_value=5.0, value=40.0, step=1.0)
+    bankroll = bc1.number_input(
+        "💰 Aktuelle Bankroll (€):",
+        min_value=5.0,
+        value=float(st.session_state["saved_bankroll"]),
+        step=1.0,
+    )
+    if bankroll != st.session_state["saved_bankroll"]:
+        st.session_state["saved_bankroll"] = bankroll
+        save_bankroll(bankroll)
+    risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, 0.5)
+    einsatz_empf = max(0.5, math.floor((bankroll * (risiko_pct / 100.0)) * 10 + 1e-9) / 10)
+    st.caption(f"👉 Aktuelle Einsatz-Empfehlung: **{einsatz_empf:.2f} €** ({risiko_pct:.1f}% von {bankroll:.2f} €)")
     risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, 0.5)
     einsatz_empf = max(0.5, math.floor((bankroll * (risiko_pct / 100.0)) * 10 + 1e-9) / 10)
     st.caption(f"👉 Aktuelle Einsatz-Empfehlung: **{einsatz_empf:.2f} €** ({risiko_pct:.1f}% von {bankroll:.2f} €)")
