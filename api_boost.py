@@ -6,6 +6,7 @@ import streamlit as st
 
 ODDS_BASE = ".".join(("https://api", "the-odds-api", "com")) + "/v4"
 APIFB_BASE = ".".join(("https://v3", "football", "api-sports", "io"))
+SM_BASE = ".".join(("https://api", "sportmonks", "com")) + "/v3/football"
 
 APIFB_TO_ESPN = {
     ("Denmark", "Superliga"): ("den.1", "🇩🇰 Dänemark Superliga"),
@@ -31,6 +32,16 @@ APIFB_TO_ESPN = {
     ("World", "Copa Sudamericana"): ("conmebol.sudamericana", "🌎 Copa Sudamericana"),
 }
 
+SM_STAT_MAP = {
+    43: "attacks",
+    44: "dangerous_attacks",
+    45: "possession",
+    42: "shots_total",
+    86: "shots_on_target",
+    34: "corners",
+    83: "redcards",
+}
+
 
 def _get_secret(name):
     try:
@@ -46,6 +57,83 @@ def _norm(txt):
     for w in ("fc ", " fc", "cf ", " cf", "sc ", " sc", "ac ", " ac", "sv ", "vfl ", "vfb ", "rb ", "1. "):
         s = s.replace(w, " ")
     return " ".join(s.split())
+
+
+@st.cache_data(ttl=55, show_spinner=False)
+def _fetch_sportmonks_inplay(api_key):
+    if not api_key:
+        return (), "off"
+    try:
+        r = requests.get(
+            f"{SM_BASE}/livescores/inplay",
+            params={
+                "api_token": api_key,
+                "include": "participants;statistics",
+            },
+            timeout=6,
+        )
+        if r.status_code != 200:
+            return (), f"err_{r.status_code}"
+        parsed = []
+        for fix in r.json().get("data", ()):
+            parts = fix.get("participants", ())
+            home_id, away_id = None, None
+            home_name, away_name = "", ""
+            for p in parts:
+                loc = p.get("meta", {}).get("location", "")
+                if loc == "home":
+                    home_id, home_name = p.get("id"), p.get("name", "")
+                elif loc == "away":
+                    away_id, away_name = p.get("id"), p.get("name", "")
+            if not home_id or not away_id:
+                continue
+
+            h_stats, a_stats = {}, {}
+            for st_item in fix.get("statistics", ()):
+                tid = st_item.get("type_id")
+                key_name = SM_STAT_MAP.get(tid)
+                if not key_name:
+                    dev = str(st_item.get("type", {}).get("developer_name", "")).lower()
+                    if "dangerous" in dev:
+                        key_name = "dangerous_attacks"
+                    elif "attack" in dev:
+                        key_name = "attacks"
+                if not key_name:
+                    continue
+                val_raw = st_item.get("data", {}).get("value", 0)
+                try:
+                    val = int(float(val_raw))
+                except Exception:
+                    val = 0
+                pid = st_item.get("participant_id")
+                if pid == home_id:
+                    h_stats[key_name] = val
+                elif pid == away_id:
+                    a_stats[key_name] = val
+
+            parsed.append({
+                "hn": _norm(home_name),
+                "an": _norm(away_name),
+                "h": h_stats,
+                "a": a_stats,
+            })
+        return tuple(parsed), "ok"
+    except Exception:
+        return (), "err"
+def get_sportmonks_boost(heim, gast):
+    sm_key = _get_secret("SPORTMONKS_KEY")
+    if not sm_key:
+        return None
+    matches, status = _fetch_sportmonks_inplay(sm_key)
+    st.session_state["sm_status"] = status
+    if not matches:
+        return None
+
+    hn, an = _norm(heim), _norm(gast)
+    for m in matches:
+        if (hn and (hn in m["hn"] or m["hn"] in hn)) and (an and (an in m["an"] or m["an"] in an)):
+            return m
+    return None
 
 
 @st.cache_data(ttl=2700, show_spinner=False)
@@ -125,12 +213,20 @@ def get_dynamic_leagues(base_leagues, base_names):
 
 
 def get_api_status_line(extra_count=0):
+    sm_key = _get_secret("SPORTMONKS_KEY")
     odds_key = _get_secret("ODDS_API_KEY")
     apifb_key = _get_secret("APIFOOTBALL_KEY")
-    if not odds_key and not apifb_key:
+    if not sm_key and not odds_key and not apifb_key:
         return "📡 Datenquelle: ESPN Live-Engine (100 % kostenlos)"
 
     parts = ["📡 ESPN aktiv"]
+    if sm_key:
+        sm_st = st.session_state.get("sm_status", "ok")
+        if str(sm_st).startswith("err"):
+            parts.append(f"🟡 Sportmonks ({sm_st})")
+        else:
+            parts.append("⚡ Sportmonks v3: Dangerous-Attacks aktiv")
+
     if odds_key:
         if st.session_state.get("odds_empty"):
             parts.append("🟡 Odds-API: 0 übrig (Auto-Fallback ESPN)")
