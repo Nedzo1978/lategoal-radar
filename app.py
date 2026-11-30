@@ -28,8 +28,8 @@ if "spoken_keys" not in st.session_state:
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
-TG_TOKEN = "DEIN_TELEGRAM_BOT_TOKEN"
-TG_CHAT_ID = "DEINE_CHAT_ID"
+TG_TOKEN = st.secrets.get("9170964091:AAFV3gWfR2Q2vtBwLXcAcXEQG-heBzSEev4", "").strip()
+TG_CHAT_ID = str(st.secrets.get("6668863712", "")).strip()
 
 
 def send_telegram(msg):
