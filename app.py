@@ -346,7 +346,7 @@ if new_cfg != st.session_state["saved_cfg"]:
     save_settings(new_cfg)
 
 EXTRA_LEAGUES = (
-    "all","ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
+    "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
     "esp.copa_del_rey", "ita.coppa_italia", "eng.5", "por.1", "eng.1",
     "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
     "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
