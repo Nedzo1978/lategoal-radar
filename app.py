@@ -271,11 +271,11 @@ with st.expander("⚙️ Alarm-Kriterien & Bankroll anpassen", expanded=False):
     )
     st.divider()
     bc1, bc2 = st.columns(2)
-    bankroll = bc1.number_input("💰 Aktuelle Bankroll (€):", min_value=5.0, value=40.0, step=5.0)
+    bankroll = bc1.number_input("💰 Aktuelle Bankroll (€):", min_value=5.0, value=40.0, step=1.0)
     risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, 0.5)
-    einsatz_empf = max(0.5, round((bankroll * (risiko_pct / 100.0)) * 2) / 2)
+    einsatz_empf = max(0.5, math.floor((bankroll * (risiko_pct / 100.0)) * 10 + 1e-9) / 10)
     st.caption(f"👉 Aktuelle Einsatz-Empfehlung: **{einsatz_empf:.2f} €** ({risiko_pct:.1f}% von {bankroll:.2f} €)")
-
+    
 EXTRA_LEAGUES = (
     "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
     "esp.copa_del_rey", "ita.coppa_italia", "eng.5", "por.1", "eng.1",
