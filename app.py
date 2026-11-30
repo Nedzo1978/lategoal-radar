@@ -14,6 +14,7 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 from github_archive import load_archive_rows, sync_completed_alarms
 from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues
+
 st.set_page_config(page_title="LateGoal Radar 2.0", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 if "history" not in st.session_state:
@@ -255,7 +256,7 @@ profil = st.radio(
 )
 scharf = profil == "🔥 Samstag Scharf-Modus"
 
-with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
+with st.expander("⚙️ Alarm-Kriterien & Bankroll anpassen", expanded=False):
     sc1, sc2 = st.columns(2)
     min_druck = sc1.slider("Mindest-Druckbewertung:", 50, 95, 78 if scharf else 68)
     min_quote = sc2.slider("Mindest-Quote:", 1.10, 2.50, 1.65 if scharf else 1.50, step=0.05)
@@ -268,6 +269,12 @@ with st.expander("⚙️ Alarm-Kriterien anpassen", expanded=False):
     nur_knapp = st.checkbox(
         "Nur knappe Spielstände (max. 1 Tor Unterschied)", value=True
     )
+    st.divider()
+    bc1, bc2 = st.columns(2)
+    bankroll = bc1.number_input("💰 Aktuelle Bankroll (€):", min_value=5.0, value=40.0, step=5.0)
+    risiko_pct = bc2.slider("📊 Einsatz pro Wette (%):", 1.0, 5.0, 5.0, 0.5)
+    einsatz_empf = max(0.5, round((bankroll * (risiko_pct / 100.0)) * 2) / 2)
+    st.caption(f"👉 Aktuelle Einsatz-Empfehlung: **{einsatz_empf:.2f} €** ({risiko_pct:.1f}% von {bankroll:.2f} €)")
 
 EXTRA_LEAGUES = (
     "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
@@ -275,7 +282,7 @@ EXTRA_LEAGUES = (
     "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
     "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
-    "chn.1", "bra.1", "arg.1","usa.1",
+    "chn.1", "bra.1", "arg.1", "usa.1",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa",
     "uefa.europa.conf",
 )
@@ -323,7 +330,6 @@ LEAGUE_NAMES = {
 }
 
 EXTRA_LEAGUES, LEAGUE_NAMES, EXTRA_LIGA_COUNT = get_dynamic_leagues(EXTRA_LEAGUES, LEAGUE_NAMES)
-
 def fetch_board(code):
     try:
         data = requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6).json()
@@ -369,6 +375,27 @@ for row in st.session_state["alarm_log"]:
     if row.get("_locked"):
         continue
     gm = by_all_id.get(row.get("_eid"))
+    if not gm and row.get("_eid"):
+        try:
+            r_ev = requests.get(
+                f"{BASE_URL}/all/summary?event={row['_eid']}",
+                timeout=5,
+            ).json()
+            comp_ev = next(iter(r_ev.get("header", {}).get("competitions", ())), {})
+            st_ev = comp_ev.get("status", {}).get("type", {})
+            cs_ev = tuple(comp_ev.get("competitors", ()))
+            if cs_ev:
+                gm = {
+                    "heim": cs_ev.get("team", {}).get("displayName", ""),
+                    "gast": cs_ev[-1].get("team", {}).get("displayName", ""),
+                    "th": num(cs_ev.get("score", 0)),
+                    "tg": num(cs_ev[-1].get("score", 0)),
+                    "state": st_ev.get("state", ""),
+                    "det": st_ev.get("shortDetail", ""),
+                    "min": 90 if st_ev.get("state") == "post" else 0,
+                }
+        except Exception:
+            pass
     if gm:
         akt_tore = gm["th"] + gm["tg"]
         is_hz1 = "1. HZ" in row.get("Tipp", "")
@@ -397,6 +424,7 @@ for row in st.session_state["alarm_log"]:
             if gm["state"] == "post" or hz1_vorbei:
                 row["Ergebnis"] = f"❌ Daneben ({gm['th']}:{gm['tg']})"
                 row["_locked"] = True
+
 for g in analyzed:
     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
     g["quote"], g["markt"] = get_live_odds(
@@ -429,7 +457,7 @@ for g in analyzed:
             st.session_state["alarm_log"].insert(
                 0,
                 {
-                   "_key": log_key,
+                    "_key": log_key,
                     "_eid": g["id"],
                     "_tore": g["th"] + g["tg"],
                     "_locked": False,
@@ -450,13 +478,12 @@ for g in analyzed:
                 },
             )
             send_telegram(
-                f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f})"
+                f"🚨 <b>LIVE-ALARM</b>\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b> ({g['min']}. Min.)\n📊 Druck: <b>{g['druck']}/100</b> | {g.get('dom_team', '')}\n🎯 Tipp: <b>{g['markt']} Tore</b> (Quote: {g['quote']:.2f}) | 💰 Einsatz: {einsatz_empf:.2f} €"
             )
             st.session_state["sel_id"] = g["id"]
 
 analyzed.sort(key=lambda x: x["druck"], reverse=True)
 active_alarms = list(g for g in analyzed if g["alarm"])
-
 if active_alarms:
     top = next(iter(active_alarms))
     top_hz = "HT1" if "1. HZ" in str(top.get("markt", "")) else "FT"
@@ -469,19 +496,19 @@ if active_alarms:
             0,
             f"Achtung Tor-Alarm! {top['heim']} gegen {top['gast']}, {top['min']}. Minute, Druckwert {top['druck']}, {top['markt']} Tore, Quote {quote_ansage}.",
         )
-    
+
     for a in active_alarms:
         val_txt = check_alarm_value(a)
         html(
-            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 LIVE-ALARM: {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}. Min.) | Druck: {a["druck"]}/100 ({a["dom_team"]}) | Tipp: {a["markt"]} Tore (Quote: {a["quote"]:.2f}{val_txt})[[/div]]'
+            f'[[div class="alarm-box" style="margin-bottom:10px;"]]🚨 {a["heim"]} {a["th"]}:{a["tg"]} {a["gast"]} ({a["min"]}\') | Druck {a["druck"]} ({a["dom_team"]}) | {a["markt"]} (Quote {a["quote"]:.2f}{val_txt}) | 💰 Einsatz: {einsatz_empf:.2f} €[[/div]]'
         )
 else:
     st.info(
-        f"📡 Scanner aktiv ({len(live_raw)} Live-Spiele) | Zeitfenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ)"
+        f"📡 Scanner aktiv ({len(live_raw)} Live-Spiele) | Zeitfenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) | 💰 Einsatz-Empfehlung: {einsatz_empf:.2f} €"
     )
 
 if speech_queue:
-    play_alarm(" ".join(speech_queue))
+    play_alarm(" ... ".join(speech_queue))
 display_list = list(g for g in analyzed if g["state"] == "in") or analyzed
 
 live_top5 = tuple(islice((g for g in analyzed if g["state"] == "in"), 5))
@@ -634,7 +661,7 @@ with ac2:
         betano_url = f"{b_domain}/live/"
         bet365_url = f"{b365_domain}/#/IP/B1"
         html(
-            f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]{g.get("markt", "Über 0.5")} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈[[/b]][[br]][[br]][[a href="{betano_url}" target="_blank" style="display:inline-block;background:#ff5722;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;margin-right:8px;"]]🟠 Betano öffnen[[/a]][[a href="{bet365_url}" target="_blank" style="display:inline-block;background:#007b5e;color:#ffd54f;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;"]]🟢 Bet365 öffnen[[/a]][[/div]]'
+            f'[[div class="bet-box"]][[div style="color:#ffd54f;"]]Empfehlung:[[/div]][[h2 style="color:#ffd54f;margin:5px 0;"]]{g.get("markt", "Über 0.5")} Tore[[/h2]][[b]]Quote: {g["quote"]:.2f} 📈 | 💰 Einsatz: {einsatz_empf:.2f} €[[/b]][[br]][[br]][[a href="{betano_url}" target="_blank" style="display:inline-block;background:#ff5722;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;margin-right:8px;"]]🟠 Betano öffnen[[/a]][[a href="{bet365_url}" target="_blank" style="display:inline-block;background:#007b5e;color:#ffd54f;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;"]]🟢 Bet365 öffnen[[/a]][[/div]]'
         )
 sync_completed_alarms(st.session_state["alarm_log"])
 st.divider()
@@ -644,42 +671,27 @@ with l1:
 
 if st.session_state["alarm_log"]:
     clean_rows = list(
-        {k: v for k, v in row.items() if not k.startswith("_")}
-        for row in st.session_state["alarm_log"]
+        {k: v for k, v in r.items() if not str(k).startswith("_")}
+        for r in st.session_state["alarm_log"]
     )
-    header = ";".join(next(iter(clean_rows)).keys())
-    lines = list(";".join(str(v) for v in r.values()) for r in clean_rows)
-    csv_data = ("\ufeff" + header + "\n" + "\n".join(lines)).encode("utf-8")
-
+    st.dataframe(clean_rows, use_container_width=True, hide_index=True)
+    heute_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+    cols = (
+        "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
+        "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
+    )
+    csv_lines = [";".join(cols)]
+    for r in clean_rows:
+        csv_lines.append(";".join(str(r.get(c, "")) for c in cols))
+    csv_data = "\ufeff" + "\n".join(csv_lines)
     with l2:
         st.download_button(
-            "📥 CSV laden",
-            data=csv_data,
-            file_name=f"lategoal_alarme_{datetime.now().strftime('%Y-%m-%d')}.csv",
-            mime="text/csv",
+            "📥 CSV laden", csv_data, f"alarme_{heute_str}.csv", "text/csv"
         )
     with l3:
-        if st.button("🗑️ Leeren"):
+        if st.button("🗑️ Logbuch leeren"):
             st.session_state["alarm_log"] = []
-            st.session_state["spoken_keys"] = {}
-            st.session_state["goal_spoken"] = set()
             st.rerun()
-
-    hits = list(r for r in clean_rows if "Treffer" in r.get("Ergebnis", ""))
-    misses = list(r for r in clean_rows if "Daneben" in r.get("Ergebnis", ""))
-    done = len(hits) + len(misses)
-    win_rate = (len(hits) / done * 100) if done > 0 else 0.0
-    avg_q = (
-        (sum(float(r["Quote"]) for r in hits) / len(hits)) if hits else 0.0
-    )
-
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Abgeschlossen", f"{done} / {len(clean_rows)}")
-    m2.metric("Treffer", f"✅ {len(hits)}")
-    m3.metric("Trefferquote", f"{win_rate:.1f} %")
-    m4.metric("Ø Treffer-Quote", f"{avg_q:.2f}")
-
-    st.dataframe(clean_rows, use_container_width=True, hide_index=True)
 else:
     st.caption(
         "Noch keine Alarme ausgelöst – sobald ein Spiel die Kriterien erfüllt, erscheint es hier automatisch."
