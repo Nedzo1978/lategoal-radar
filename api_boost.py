@@ -87,26 +87,32 @@ def get_sportmonks_boost(heim, gast):
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def _fetch_apifootball(key):
+def _fetch_goal_api(key):
     if not key:
-        return [], None, "off"
-    try:
-        r = requests.get(
-            "https://api-sports.io",
-            headers={"x-apisports-key": key},
-            params={"live": "all"},
-            timeout=6,
-        )
-        rem = r.headers.get("x-ratelimit-requests-remaining")
-        rem_int = int(rem) if rem and str(rem).isdigit() else None
-        if r.status_code != 200:
-            return [], rem_int, f"err_{r.status_code}"
-        js = r.json()
-        if js.get("errors"):
-            return [], rem_int, "suspended"
-        return js.get("response", []), rem_int, "ok"
-    except Exception:
-        return [], None, "err"
+        return [], "off"
+    headers = {"Authorization": f"Bearer {key}"}
+    last_st = "err"
+    for url, params in (
+        ("https://goal-api.com", {"status": "LIVE"}),
+        ("https://goal-api.com", {}),
+        ("https://api.goal-api.com/v1/leagues", {"limit": 1}),
+    ):
+        try:
+            r = requests.get(url, headers=headers, params=params, timeout=6)
+            last_st = f"HTTP_{r.status_code}"
+            if r.status_code == 200:
+                js = r.json()
+                d = js.get("data", js) if isinstance(js, dict) else js
+                if isinstance(d, list):
+                    return d, "ok"
+                if isinstance(d, dict):
+                    for k in ("matches", "fixtures", "items", "results"):
+                        if isinstance(d.get(k), list):
+                            return d[k], "ok"
+                    return [], "ok"
+        except Exception:
+            continue
+    return [], last_st
 
 
 @st.cache_data(ttl=90, show_spinner=False)
