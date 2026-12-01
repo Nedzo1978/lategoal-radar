@@ -20,35 +20,22 @@ def _norm(txt):
     return re.sub(r"[^a-z0-9]", "", s)
 
 
-@st.cache_data(ttl=180, show_spinner=False)
-def _fetch_goal_api(key):
-    if not key:
+@st.cache_data(ttl=55, show_spinner=False)
+def _fetch_sportmonks(token):
+    if not token:
         return [], "off"
-    headers = {"X-API-Key": key, "Authorization": f"Bearer {key}"}
-    last_code = "conn_err"
-    for url, params in (
-        ("https://goal-api.com", {}),
-        ("https://goal-api.com", {"status": "LIVE"}),
-        ("https://goal-api.com", {"status": "LIVE"}),
-    ):
-        try:
-            r = requests.get(url, headers=headers, params=params, timeout=6)
-            last_code = f"HTTP_{r.status_code}"
-            if r.status_code == 200:
-                js = r.json()
-                if isinstance(js, list):
-                    return js, "ok"
-                if isinstance(js, dict):
-                    for k in ("data", "fixtures", "matches", "response", "results"):
-                        if isinstance(js.get(k), list):
-                            return js[k], "ok"
-                    return [], "ok"
-            if r.status_code == 429:
-                return [], "limit_429"
-        except Exception as e:
-            last_code = type(e).__name__
-            continue
-    return [], last_code
+    try:
+        r = requests.get(
+            "https://sportmonks.com",
+            params={"api_token": token, "include": "participants;statistics;scores;events"},
+            timeout=6,
+        )
+        if r.status_code != 200:
+            return [], f"err_{r.status_code}"
+        return r.json().get("data", []), "ok"
+    except Exception:
+        return [], "err"
+
 
 def get_sportmonks_boost(heim, gast):
     token = _get_secret("SPORTMONKS_TOKEN")
@@ -87,6 +74,29 @@ def get_sportmonks_boost(heim, gast):
 
 
 @st.cache_data(ttl=120, show_spinner=False)
+def _fetch_apifootball(key):
+    if not key:
+        return [], None, "off"
+    try:
+        r = requests.get(
+            "https://api-sports.io",
+            headers={"x-apisports-key": key},
+            params={"live": "all"},
+            timeout=6,
+        )
+        rem = r.headers.get("x-ratelimit-requests-remaining")
+        rem_int = int(rem) if rem and str(rem).isdigit() else None
+        if r.status_code != 200:
+            return [], rem_int, f"err_{r.status_code}"
+        js = r.json()
+        if js.get("errors"):
+            return [], rem_int, "suspended"
+        return js.get("response", []), rem_int, "ok"
+    except Exception:
+        return [], None, "err"
+
+
+@st.cache_data(ttl=120, show_spinner=False)
 def _fetch_goal_api(key):
     if not key:
         return [], "off"
@@ -103,27 +113,6 @@ def _fetch_goal_api(key):
         return (items if isinstance(items, list) else []), "ok"
     except Exception:
         return [], "err"
-
-
-@st.cache_data(ttl=90, show_spinner=False)
-def _fetch_goal_api(key):
-    if not key:
-        return [], "off"
-    headers = {"X-API-Key": key, "Authorization": f"Bearer {key}"}
-    for url, params in (
-        ("https://goal-api.com", {}),
-        ("https://goal-api.com", {"status": "LIVE"}),
-    ):
-        try:
-            r = requests.get(url, headers=headers, params=params, timeout=6)
-            if r.status_code == 200:
-                js = r.json()
-                items = js.get("data", js) if isinstance(js, dict) else js
-                if isinstance(items, list):
-                    return items, "ok"
-        except Exception:
-            continue
-    return [], "err"
 
 
 def get_extra_live_events(seen_pairs):
@@ -166,7 +155,7 @@ def get_extra_live_events(seen_pairs):
             hn = str(m.get("homeTeamName") or "")
             an = str(m.get("awayTeamName") or "")
             pair = (_norm(hn), _norm(an))
-            if not pair or not pair or pair in seen_pairs:
+            if not pair[0] or not pair[1] or pair in seen_pairs:
                 continue
             seen_pairs.add(pair)
             lg_name = m.get("leagueName") or "GOAL-API Live"
@@ -178,7 +167,7 @@ def get_extra_live_events(seen_pairs):
             period = str(m.get("matchPeriod") or "")
             det = "HT" if "HALF_TIME" in period else f"{elp}'"
             extra.append({
-                "id": f"goal_{m.get('id', pair+pair)}",
+                "id": f"goal_{m.get('id', pair[0]+pair[1])}",
                 "_league_label": label,
                 "status": {"type": {"state": "in", "detail": det}},
                 "competitions": [{
@@ -321,8 +310,12 @@ def get_api_status_line(extra_count=0):
         g_st = st.session_state.get("goal_status", "bereit")
         parts.append("🎯 GOAL-API: aktiv" if g_st in ("ok", "bereit") else f"🎯 GOAL-API: {g_st}")
 
+    if extra_count > 0:
+        parts.append(f"+{extra_count} Extra-Ligen")
+
     return " | ".join(parts)
-    
+
+
 def get_dynamic_leagues(extra_leagues=None, league_names=None):
     orig_is_tuple = isinstance(extra_leagues, tuple)
     extra_list = list(extra_leagues or [])
@@ -339,4 +332,3 @@ def get_dynamic_leagues(extra_leagues=None, league_names=None):
             added += 1
     out_leagues = tuple(extra_list) if orig_is_tuple else extra_list
     return out_leagues, names_dict, added
-
