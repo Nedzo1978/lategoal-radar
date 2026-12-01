@@ -1,7 +1,5 @@
 import re
 import unicodedata
-from datetime import datetime
-from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
 
@@ -74,49 +72,26 @@ def get_sportmonks_boost(heim, gast):
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def _fetch_goal_api(key):
+def _fetch_apifootball(key):
     if not key:
-        return [], "off"
+        return [], None, "off"
     try:
         r = requests.get(
-            "https://goal-api.com",
-            headers={
-                "Authorization": f"Bearer {key}",
-                "User-Agent": "Mozilla/5.0",
-                "Accept": "application/json",
-            },
+            "https://api-sports.io",
+            headers={"x-apisports-key": key},
+            params={"live": "all"},
             timeout=6,
         )
+        rem = r.headers.get("x-ratelimit-requests-remaining")
+        rem_int = int(rem) if rem and str(rem).isdigit() else None
         if r.status_code != 200:
-            return [], f"HTTP_{r.status_code}"
+            return [], rem_int, f"err_{r.status_code}"
         js = r.json()
-        items = js.get("data", []) if isinstance(js, dict) else []
-        return (items if isinstance(items, list) else []), "ok"
-    except requests.exceptions.ConnectionError:
-        return [], "DNS_Block"
-    except requests.exceptions.Timeout:
-        return [], "Timeout"
-    except Exception as e:
-        return [], type(e).__name__
-
-
-@st.cache_data(ttl=120, show_spinner=False)
-def _fetch_goal_api(key):
-    if not key:
-        return [], "off"
-    try:
-        r = requests.get(
-            "https://goal-api.com",
-            headers={"Authorization": f"Bearer {key}"},
-            timeout=6,
-        )
-        if r.status_code != 200:
-            return [], f"HTTP_{r.status_code}"
-        js = r.json()
-        items = js.get("data", []) if isinstance(js, dict) else []
-        return (items if isinstance(items, list) else []), "ok"
+        if js.get("errors"):
+            return [], rem_int, "suspended"
+        return js.get("response", []), rem_int, "ok"
     except Exception:
-        return [], "err"
+        return [], None, "err"
 
 
 def get_extra_live_events(seen_pairs):
@@ -147,37 +122,6 @@ def get_extra_live_events(seen_pairs):
                     "competitors": [
                         {"homeAway": "home", "team": {"displayName": hn}, "score": str(gl.get("home") or 0), "statistics": []},
                         {"homeAway": "away", "team": {"displayName": an}, "score": str(gl.get("away") or 0), "statistics": []},
-                    ]
-                }],
-            })
-
-    goal_key = _get_secret("GOAL_API_KEY")
-    if goal_key:
-        g_rows, g_status = _fetch_goal_api(goal_key)
-        st.session_state["goal_status"] = g_status
-        for m in g_rows:
-            hn = str(m.get("homeTeamName") or "")
-            an = str(m.get("awayTeamName") or "")
-            pair = (_norm(hn), _norm(an))
-            if not pair[0] or not pair[1] or pair in seen_pairs:
-                continue
-            seen_pairs.add(pair)
-            lg_name = m.get("leagueName") or "GOAL-API Live"
-            country = m.get("countryName") or ""
-            label = f"🎯 {country}: {lg_name}" if country else f"🎯 {lg_name}"
-            th = m.get("homeTeamScore") or "0"
-            tg = m.get("awayTeamScore") or "0"
-            elp = int(m.get("matchElapsed") or 0)
-            period = str(m.get("matchPeriod") or "")
-            det = "HT" if "HALF_TIME" in period else f"{elp}'"
-            extra.append({
-                "id": f"goal_{m.get('id', pair[0]+pair[1])}",
-                "_league_label": label,
-                "status": {"type": {"state": "in", "detail": det}},
-                "competitions": [{
-                    "competitors": [
-                        {"homeAway": "home", "team": {"displayName": hn}, "score": str(th), "statistics": []},
-                        {"homeAway": "away", "team": {"displayName": an}, "score": str(tg), "statistics": []},
                     ]
                 }],
             })
@@ -308,11 +252,6 @@ def get_api_status_line(extra_count=0):
             parts.append(f"⚽ API-Football: {af_rem}/100 heute übrig")
         else:
             parts.append("⚽ API-Football: aktiv")
-
-    goal_key = _get_secret("GOAL_API_KEY")
-    if goal_key:
-        g_st = st.session_state.get("goal_status", "bereit")
-        parts.append("🎯 GOAL-API: aktiv" if g_st in ("ok", "bereit") else f"🎯 GOAL-API: {g_st}")
 
     if extra_count > 0:
         parts.append(f"+{extra_count} Extra-Ligen")
