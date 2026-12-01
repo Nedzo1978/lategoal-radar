@@ -314,17 +314,19 @@ def get_api_status_line(extra_count=0):
     return " | ".join(parts)
     
 def get_dynamic_leagues(extra_leagues=None, league_names=None):
-    extra_leagues = dict(extra_leagues or {})
-    league_names = dict(league_names or {})
+    orig_is_tuple = isinstance(extra_leagues, tuple)
+    extra_list = list(extra_leagues or [])
+    names_dict = dict(league_names or {})
     seen_pairs = set()
     events = get_extra_live_events(seen_pairs)
     added = 0
     for ev in events:
         lg_code = ev.get("id", "live_extra")
         lg_label = ev.get("_league_label", "🌍 Live-Liga")
-        if lg_code not in extra_leagues:
-            extra_leagues[lg_code] = lg_label
-            league_names[lg_code] = lg_label
+        if lg_code not in extra_list:
+            extra_list.append(lg_code)
+            names_dict[lg_code] = lg_label
             added += 1
-    return extra_leagues, league_names, added
+    out_leagues = tuple(extra_list) if orig_is_tuple else extra_list
+    return out_leagues, names_dict, added
 
