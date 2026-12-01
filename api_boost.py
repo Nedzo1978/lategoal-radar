@@ -74,26 +74,30 @@ def get_sportmonks_boost(heim, gast):
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def _fetch_apifootball(key):
+def _fetch_goal_api(key):
     if not key:
-        return [], None, "off"
+        return [], "off"
     try:
         r = requests.get(
-            "https://api-sports.io",
-            headers={"x-apisports-key": key},
-            params={"live": "all"},
+            "https://goal-api.com",
+            headers={
+                "Authorization": f"Bearer {key}",
+                "User-Agent": "Mozilla/5.0",
+                "Accept": "application/json",
+            },
             timeout=6,
         )
-        rem = r.headers.get("x-ratelimit-requests-remaining")
-        rem_int = int(rem) if rem and str(rem).isdigit() else None
         if r.status_code != 200:
-            return [], rem_int, f"err_{r.status_code}"
+            return [], f"HTTP_{r.status_code}"
         js = r.json()
-        if js.get("errors"):
-            return [], rem_int, "suspended"
-        return js.get("response", []), rem_int, "ok"
-    except Exception:
-        return [], None, "err"
+        items = js.get("data", []) if isinstance(js, dict) else []
+        return (items if isinstance(items, list) else []), "ok"
+    except requests.exceptions.ConnectionError:
+        return [], "DNS_Block"
+    except requests.exceptions.Timeout:
+        return [], "Timeout"
+    except Exception as e:
+        return [], type(e).__name__
 
 
 @st.cache_data(ttl=120, show_spinner=False)
