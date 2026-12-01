@@ -100,20 +100,22 @@ def _fetch_apifootball(key):
 def _fetch_goal_api(key):
     if not key:
         return [], "off"
-    try:
-        r = requests.get(
-            "https://goal-api.com",
-            headers={"Authorization": f"Bearer {key}"},
-            params={"status": "LIVE"},
-            timeout=6,
-        )
-        if r.status_code != 200:
-            return [], f"err_{r.status_code}"
-        js = r.json()
-        items = js.get("data", js) if isinstance(js, dict) else js
-        return (items if isinstance(items, list) else []), "ok"
-    except Exception:
-        return [], "err"
+    headers = {"x-api-key": key, "Authorization": f"Bearer {key}"}
+    for url, params in (
+        ("https://goal-api.com", {"status": "LIVE"}),
+        ("https://goal-api.com", {"live": "true"}),
+        ("https://goal-api.com", {}),
+    ):
+        try:
+            r = requests.get(url, headers=headers, params=params, timeout=6)
+            if r.status_code == 200:
+                js = r.json()
+                items = js.get("data", js) if isinstance(js, dict) else js
+                if isinstance(items, list):
+                    return items, "ok"
+        except Exception:
+            continue
+    return [], "err"
 
 
 def get_extra_live_events(seen_pairs):
