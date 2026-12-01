@@ -1,298 +1,314 @@
-from datetime import datetime
+import re
 import unicodedata
+from datetime import datetime
 from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
-
-ODDS_BASE = ".".join(("https://api", "the-odds-api", "com")) + "/v4"
-APIFB_BASE = ".".join(("https://v3", "football", "api-sports", "io"))
-SM_BASE = ".".join(("https://api", "sportmonks", "com")) + "/v3/football"
-
-APIFB_TO_ESPN = {
-    ("Denmark", "Superliga"): ("den.1", "🇩🇰 Dänemark Superliga"),
-    ("Norway", "Eliteserien"): ("nor.1", "🇳🇴 Norwegen Eliteserien"),
-    ("Sweden", "Allsvenskan"): ("swe.1", "🇸🇪 Schweden Allsvenskan"),
-    ("Poland", "Ekstraklasa"): ("pol.1", "🇵🇱 Polen Ekstraklasa"),
-    ("Greece", "Super League 1"): ("gre.1", "🇬🇷 Griechenland Super League"),
-    ("Croatia", "HNL"): ("cro.1", "🇭🇷 Kroatien HNL"),
-    ("Serbia", "Super Liga"): ("srb.1", "🇷🇸 Serbien Super Liga"),
-    ("Hungary", "NB I"): ("hun.1", "🇭🇺 Ungarn NB I"),
-    ("Bulgaria", "First League"): ("bul.1", "🇧🇬 Bulgarien First League"),
-    ("Mexico", "Liga MX"): ("mex.1", "🇲🇽 Mexiko Liga MX"),
-    ("Colombia", "Primera A"): ("col.1", "🇨🇴 Kolumbien Primera A"),
-    ("Chile", "Primera Division"): ("chi.1", "🇨🇱 Chile Primera División"),
-    ("Japan", "J1 League"): ("jpn.1", "🇯🇵 Japan J1 League"),
-    ("South-Korea", "K League 1"): ("kor.1", "🇰🇷 Südkorea K League 1"),
-    ("Germany", "DFB Pokal"): ("ger.dfb_pokal", "🇩🇪 DFB-Pokal"),
-    ("England", "League Cup"): ("eng.league_cup", "🏴󠁧󠁢󠁥󠁮󠁧󠁿 EFL Carabao Cup"),
-    ("World", "UEFA Champions League"): ("uefa.champions", "🇪🇺 Champions League"),
-    ("World", "UEFA Europa League"): ("uefa.europa", "🇪🇺 Europa League"),
-    ("World", "UEFA Europa Conference League"): ("uefa.europa.conf", "🇪🇺 Conference League"),
-    ("World", "Copa Libertadores"): ("conmebol.libertadores", "🌎 Copa Libertadores"),
-    ("World", "Copa Sudamericana"): ("conmebol.sudamericana", "🌎 Copa Sudamericana"),
-}
-
-SM_STAT_MAP = {
-    43: "attacks",
-    44: "dangerous_attacks",
-    45: "possession",
-    42: "shots_total",
-    86: "shots_on_target",
-    34: "corners",
-    83: "redcards",
-}
 
 
 def _get_secret(name):
     try:
         val = st.secrets.get(name, "")
-        return val.strip() if isinstance(val, str) else ""
+        return str(val).strip() if val else ""
     except Exception:
         return ""
 
 
 def _norm(txt):
-    s = unicodedata.normalize("NFKD", str(txt).lower())
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    for w in ("fc ", " fc", "cf ", " cf", "sc ", " sc", "ac ", " ac", "sv ", "vfl ", "vfb ", "rb ", "1. "):
-        s = s.replace(w, " ")
-    return " ".join(s.split())
+    s = unicodedata.normalize("NFKD", str(txt or "")).encode("ascii", "ignore").decode("ascii").lower()
+    s = re.sub(r"\b(fc|cf|sc|ac|as|fk|sk|sv|vfl|vfb|tsg|fsv|rb|1|ud|cd|rcd|sd|afc|utd|united|city|sporting|real|club|de|la|el)\b", " ", s)
+    return re.sub(r"[^a-z0-9]", "", s)
 
 
 @st.cache_data(ttl=55, show_spinner=False)
-def _fetch_sportmonks_inplay(api_key):
-    if not api_key:
-        return (), "off", None
+def _fetch_sportmonks(token):
+    if not token:
+        return [], "off"
     try:
         r = requests.get(
-            f"{SM_BASE}/livescores/inplay",
-            params={
-                "api_token": api_key,
-                "include": "participants;statistics",
-            },
+            "https://sportmonks.com",
+            params={"api_token": token, "include": "participants;statistics;scores;events"},
             timeout=6,
         )
-        body = r.json() if r.text.strip() else {}
-        rem_sm = body.get("rate_limit", {}).get("remaining")
         if r.status_code != 200:
-            return (), f"err_{r.status_code}", rem_sm
-        parsed = []
-        for fix in body.get("data", ()):
-            parts = fix.get("participants", ())
-            home_id, away_id = None, None
-            home_name, away_name = "", ""
-            for p in parts:
-                loc = p.get("meta", {}).get("location", "")
-                if loc == "home":
-                    home_id, home_name = p.get("id"), p.get("name", "")
-                elif loc == "away":
-                    away_id, away_name = p.get("id"), p.get("name", "")
-            if not home_id or not away_id:
-                continue
-
-            h_stats, a_stats = {}, {}
-            for st_item in fix.get("statistics", ()):
-                tid = st_item.get("type_id")
-                key_name = SM_STAT_MAP.get(tid)
-                if not key_name:
-                    dev = str(st_item.get("type", {}).get("developer_name", "")).lower()
-                    if "dangerous" in dev:
-                        key_name = "dangerous_attacks"
-                    elif "attack" in dev:
-                        key_name = "attacks"
-                if not key_name:
-                    continue
-                val_raw = st_item.get("data", {}).get("value", 0)
-                try:
-                    val = int(float(val_raw))
-                except Exception:
-                    val = 0
-                pid = st_item.get("participant_id")
-                if pid == home_id:
-                    h_stats[key_name] = val
-                elif pid == away_id:
-                    a_stats[key_name] = val
-
-            parsed.append({
-                "hn": _norm(home_name),
-                "an": _norm(away_name),
-                "h": h_stats,
-                "a": a_stats,
-            })
-        return tuple(parsed), "ok", rem_sm
+            return [], f"err_{r.status_code}"
+        return r.json().get("data", []), "ok"
     except Exception:
-        return (), "err", None
+        return [], "err"
+
+
 def get_sportmonks_boost(heim, gast):
-    sm_key = _get_secret("SPORTMONKS_KEY")
-    if not sm_key:
-        return None
-    matches, status, rem_sm = _fetch_sportmonks_inplay(sm_key)
+    token = _get_secret("SPORTMONKS_TOKEN")
+    if not token:
+        return {}
+    data, status = _fetch_sportmonks(token)
     st.session_state["sm_status"] = status
-    if rem_sm is not None:
-        st.session_state["sm_rem"] = rem_sm
-    if not matches:
-        return None
-
+    if not data:
+        return {}
     hn, an = _norm(heim), _norm(gast)
-    for m in matches:
-        if (hn and (hn in m["hn"] or m["hn"] in hn)) and (an and (an in m["an"] or m["an"] in an)):
-            return m
-    return None
+    for fx in data:
+        parts = fx.get("participants", [])
+        ph = next((p.get("name", "") for p in parts if p.get("meta", {}).get("location") == "home"), "")
+        pa = next((p.get("name", "") for p in parts if p.get("meta", {}).get("location") == "away"), "")
+        nh, na = _norm(ph), _norm(pa)
+        if (hn and (hn in nh or nh in hn)) and (an and (an in na or na in an)):
+            hid = next((p.get("id") for p in parts if p.get("meta", {}).get("location") == "home"), None)
+            aid = next((p.get("id") for p in parts if p.get("meta", {}).get("location") == "away"), None)
+            da_h = da_a = red_h = red_a = 0
+            for st_item in fx.get("statistics", []):
+                tid = st_item.get("type_id")
+                pid = st_item.get("participant_id")
+                val = int(st_item.get("data", {}).get("value") or 0)
+                if tid == 44:
+                    if pid == hid:
+                        da_h = val
+                    elif pid == aid:
+                        da_a = val
+                elif tid == 83:
+                    if pid == hid:
+                        red_h = val
+                    elif pid == aid:
+                        red_a = val
+            return {"da_h": da_h, "da_a": da_a, "red_h": red_h, "red_a": red_a}
+    return {}
 
 
+@st.cache_data(ttl=120, show_spinner=False)
+def _fetch_apifootball(key):
+    if not key:
+        return [], None, "off"
+    try:
+        r = requests.get(
+            "https://api-sports.io",
+            headers={"x-apisports-key": key},
+            params={"live": "all"},
+            timeout=6,
+        )
+        rem = r.headers.get("x-ratelimit-requests-remaining")
+        rem_int = int(rem) if rem and str(rem).isdigit() else None
+        if r.status_code != 200:
+            return [], rem_int, f"err_{r.status_code}"
+        js = r.json()
+        if js.get("errors"):
+            return [], rem_int, "suspended"
+        return js.get("response", []), rem_int, "ok"
+    except Exception:
+        return [], None, "err"
+
+
+@st.cache_data(ttl=90, show_spinner=False)
+def _fetch_goal_api(key):
+    if not key:
+        return [], "off"
+    try:
+        r = requests.get(
+            "https://goal-api.com",
+            headers={"Authorization": f"Bearer {key}"},
+            params={"status": "LIVE"},
+            timeout=6,
+        )
+        if r.status_code != 200:
+            return [], f"err_{r.status_code}"
+        js = r.json()
+        items = js.get("data", js) if isinstance(js, dict) else js
+        return (items if isinstance(items, list) else []), "ok"
+    except Exception:
+        return [], "err"
+
+
+def get_extra_live_events(seen_pairs):
+    extra = []
+    af_key = _get_secret("APIFOOTBALL_KEY")
+    if af_key:
+        rows, rem, status = _fetch_apifootball(af_key)
+        st.session_state["af_rem"] = rem
+        st.session_state["af_status"] = status
+        for fx in rows:
+            lg = fx.get("league", {})
+            tm = fx.get("teams", {})
+            gl = fx.get("goals", {})
+            st_info = fx.get("fixture", {}).get("status", {})
+            hn = tm.get("home", {}).get("name", "")
+            an = tm.get("away", {}).get("name", "")
+            pair = (_norm(hn), _norm(an))
+            if not pair[0] or not pair[1] or pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            elp = int(st_info.get("elapsed") or 0)
+            short = str(st_info.get("short") or "")
+            extra.append({
+                "id": f"af_{fx.get('fixture', {}).get('id')}",
+                "_league_label": f"🌍 {lg.get('country', '')}: {lg.get('name', 'Liga')}",
+                "status": {"type": {"state": "in", "detail": f"{elp}'" if short != "HT" else "HT"}},
+                "competitions": [{
+                    "competitors": [
+                        {"homeAway": "home", "team": {"displayName": hn}, "score": str(gl.get("home") or 0), "statistics": []},
+                        {"homeAway": "away", "team": {"displayName": an}, "score": str(gl.get("away") or 0), "statistics": []},
+                    ]
+                }],
+            })
+
+    goal_key = _get_secret("GOAL_API_KEY")
+    if goal_key:
+        g_rows, g_status = _fetch_goal_api(goal_key)
+        st.session_state["goal_status"] = g_status
+        for m in g_rows:
+            ht = m.get("homeTeam") or m.get("home_team") or {}
+            at = m.get("awayTeam") or m.get("away_team") or {}
+            hn = ht.get("name", "") if isinstance(ht, dict) else str(ht)
+            an = at.get("name", "") if isinstance(at, dict) else str(at)
+            pair = (_norm(hn), _norm(an))
+            if not pair[0] or not pair[1] or pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            lg_obj = m.get("competition") or m.get("league") or {}
+            lg_name = lg_obj.get("name", "GOAL-API Live") if isinstance(lg_obj, dict) else str(lg_obj)
+            sc = m.get("score") or {}
+            th = sc.get("home", m.get("homeScore", 0))
+            tg = sc.get("away", m.get("awayScore", 0))
+            elp = int(m.get("minute") or m.get("elapsed") or 0)
+            extra.append({
+                "id": f"goal_{m.get('id', pair[0]+pair[1])}",
+                "_league_label": f"🎯 {lg_name}",
+                "status": {"type": {"state": "in", "detail": f"{elp}'"}},
+                "competitions": [{
+                    "competitors": [
+                        {"homeAway": "home", "team": {"displayName": hn}, "score": str(th or 0), "statistics": []},
+                        {"homeAway": "away", "team": {"displayName": an}, "score": str(tg or 0), "statistics": []},
+                    ]
+                }],
+            })
+    return extra
 @st.cache_data(ttl=2700, show_spinner=False)
 def _fetch_odds_snapshot(api_key):
     if not api_key:
-        return (), None
+        return [], None
     try:
         r = requests.get(
-            f"{ODDS_BASE}/sports/soccer/odds",
-            params={
-                "apiKey": api_key,
-                "regions": "eu",
-                "markets": "totals",
-                "oddsFormat": "decimal",
-            },
+            "https://the-odds-api.com",
+            params={"apiKey": api_key, "regions": "eu", "markets": "totals", "oddsFormat": "decimal"},
             timeout=6,
         )
         rem = r.headers.get("x-requests-remaining")
         rem_int = int(float(rem)) if rem is not None else None
         if r.status_code != 200:
-            return (), rem_int if rem_int is not None else 0
-        return tuple(r.json()), rem_int
+            return [], rem_int
+        return r.json(), rem_int
     except Exception:
-        return (), None
+        return [], None
 
 
-@st.cache_data(ttl=43200, show_spinner=False)
-def _fetch_apifb_daily_leagues(api_key, date_str):
+@st.cache_data(ttl=60, show_spinner=False)
+def _fetch_sharp_odds(api_key):
     if not api_key:
-        return {}, None
+        return []
     try:
         r = requests.get(
-            f"{APIFB_BASE}/fixtures",
-            headers={"x-apisports-key": api_key},
-            params={"date": date_str},
-            timeout=8,
+            "https://sharpapi.io",
+            headers={"X-Api-Key": api_key},
+            params={"sport": "soccer", "market": "totals", "live": "true"},
+            timeout=6,
         )
-        rem = r.headers.get("x-ratelimit-requests-remaining")
-        rem_int = int(float(rem)) if rem is not None else None
         if r.status_code != 200:
-            return {}, rem_int if rem_int is not None else 0
-        found = {}
-        for item in r.json().get("response", ()):
-            lg = item.get("league", {})
-            key = (lg.get("country", ""), lg.get("name", ""))
-            if key in APIFB_TO_ESPN:
-                slug, label = APIFB_TO_ESPN[key]
-                found[slug] = label
-        return found, rem_int
+            st.session_state["sharp_status"] = f"err_{r.status_code}"
+            return []
+        st.session_state["sharp_status"] = "ok"
+        js = r.json()
+        return js.get("data", js) if isinstance(js, dict) else (js if isinstance(js, list) else [])
     except Exception:
-        return {}, None
-
-
-def get_dynamic_leagues(base_leagues, base_names):
-    apifb_key = _get_secret("APIFOOTBALL_KEY")
-    if not apifb_key or st.session_state.get("apifb_empty"):
-        return base_leagues, base_names, 0
-    rem_known = st.session_state.get("apifb_rem")
-    if isinstance(rem_known, int) and rem_known <= 5:
-        st.session_state["apifb_empty"] = True
-        return base_leagues, base_names, 0
-
-    today_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
-    extra_map, rem = _fetch_apifb_daily_leagues(apifb_key, today_de)
-    if rem is not None:
-        st.session_state["apifb_rem"] = rem
-        if rem <= 5:
-            st.session_state["apifb_empty"] = True
-
-    merged_names = dict(base_names)
-    added = []
-    for slug, label in extra_map.items():
-        if slug not in merged_names:
-            merged_names[slug] = label
-            added.append(slug)
-    return tuple(base_leagues) + tuple(added), merged_names, len(added)
-
-
-def get_api_status_line(extra_count=0):
-    sm_key = _get_secret("SPORTMONKS_KEY")
-    odds_key = _get_secret("ODDS_API_KEY")
-    apifb_key = _get_secret("APIFOOTBALL_KEY")
-    if not sm_key and not odds_key and not apifb_key:
-        return "📡 Datenquelle: ESPN Live-Engine (100 % kostenlos)"
-
-    parts = ["📡 ESPN aktiv"]
-    if sm_key:
-        sm_st = st.session_state.get("sm_status", "ok")
-        sm_rem = st.session_state.get("sm_rem")
-        rem_txt = f" ({sm_rem}/Std. frei)" if sm_rem is not None else ""
-        if str(sm_st).startswith("err"):
-            parts.append(f"🟡 Sportmonks ({sm_st})")
-        else:
-            parts.append(f"⚡ Sportmonks v3: aktiv{rem_txt}")
-
-    if odds_key:
-        if st.session_state.get("odds_empty"):
-            parts.append("🟡 Odds-API: 0 übrig (Auto-Fallback ESPN)")
-        else:
-            r_disp = st.session_state.get("odds_rem", "Bereit")
-            parts.append(f"💎 Odds-API: {r_disp}/500 Credits")
-
-    if apifb_key:
-        if st.session_state.get("apifb_empty"):
-            parts.append("🟡 API-Football: Limit erreicht (Fallback ESPN)")
-        else:
-            fb_disp = st.session_state.get("apifb_rem", "?")
-            plus_txt = f" (+{extra_count} Tages-Ligen)" if extra_count > 0 else ""
-            parts.append(f"⚽ API-Football: {fb_disp}/100 heute übrig{plus_txt}")
-
-    return " | ".join(parts)
+        st.session_state["sharp_status"] = "err"
+        return []
 
 
 def check_alarm_value(g):
     if "1. HZ" in str(g.get("markt", "")):
         return ""
-    odds_key = _get_secret("ODDS_API_KEY")
-    if not odds_key or st.session_state.get("odds_empty"):
-        return ""
-    rem_known = st.session_state.get("odds_rem")
-    if isinstance(rem_known, int) and rem_known <= 5:
-        st.session_state["odds_empty"] = True
-        return ""
 
     cache = st.session_state.setdefault("real_odds_cache", {})
     target_line = (g.get("th", 0) + g.get("tg", 0)) + 0.5
     cache_key = f"{g.get('id', '')}_{target_line}"
+    hn, an = _norm(g.get("heim", "")), _norm(g.get("gast", ""))
 
     if cache_key in cache:
-        best_odd = cache[cache_key]
+        best_odd, src_tag = cache[cache_key]
     else:
-        events, rem = _fetch_odds_snapshot(odds_key)
-        if rem is not None:
-            st.session_state["odds_rem"] = rem
-            if rem <= 5:
-                st.session_state["odds_empty"] = True
+        best_odd, src_tag = 0.0, "Buchmacher"
+        odds_key = _get_secret("ODDS_API_KEY")
+        rem_known = st.session_state.get("odds_rem")
+        if odds_key and not st.session_state.get("odds_empty") and not (isinstance(rem_known, int) and rem_known <= 5):
+            events, rem = _fetch_odds_snapshot(odds_key)
+            if rem is not None:
+                st.session_state["odds_rem"] = rem
+                if rem <= 5:
+                    st.session_state["odds_empty"] = True
+            for ev in events:
+                eh, ea = _norm(ev.get("home_team", "")), _norm(ev.get("away_team", ""))
+                if (hn and (hn in eh or eh in hn)) and (an and (an in ea or ea in an)):
+                    for bm in ev.get("bookmakers", ()):
+                        for mkt in bm.get("markets", ()):
+                            if mkt.get("key") == "totals":
+                                for out in mkt.get("outcomes", ()):
+                                    if out.get("name") == "Over" and abs(float(out.get("point", 0)) - target_line) < 0.01:
+                                        best_odd = max(best_odd, float(out.get("price", 0)))
 
-        hn, an = _norm(g.get("heim", "")), _norm(g.get("gast", ""))
-        best_odd = 0.0
-        for ev in events:
-            eh = _norm(ev.get("home_team", ""))
-            ea = _norm(ev.get("away_team", ""))
-            if (hn and (hn in eh or eh in hn)) and (an and (an in ea or ea in an)):
-                for bm in ev.get("bookmakers", ()):
-                    for mkt in bm.get("markets", ()):
-                        if mkt.get("key") == "totals":
-                            for out in mkt.get("outcomes", ()):
-                                if out.get("name") == "Over" and abs(float(out.get("point", 0)) - target_line) < 0.01:
-                                    best_odd = max(best_odd, float(out.get("price", 0)))
-        cache[cache_key] = best_odd
+        sharp_key = _get_secret("SHARP_API_KEY")
+        if best_odd <= 1.01 and sharp_key:
+            s_events = _fetch_sharp_odds(sharp_key)
+            for ev in s_events:
+                eh = _norm(ev.get("home_team") or ev.get("home", ""))
+                ea = _norm(ev.get("away_team") or ev.get("away", ""))
+                if (hn and (hn in eh or eh in hn)) and (an and (an in ea or ea in an)):
+                    src_tag = "SharpAPI"
+                    for item in ev.get("odds", ev.get("outcomes", [])):
+                        pt = float(item.get("line", item.get("point", 0)) or 0)
+                        side = str(item.get("selection", item.get("name", ""))).lower()
+                        price = float(item.get("decimal", item.get("price", 0)) or 0)
+                        if "over" in side and abs(pt - target_line) < 0.01:
+                            best_odd = max(best_odd, price)
+
+        cache[cache_key] = (best_odd, src_tag)
 
     fair = float(g.get("quote", 0))
     if best_odd > 1.01 and fair > 1.01:
         val_pct = int(round(((best_odd / fair) - 1.0) * 100))
         if val_pct >= 3:
-            return f" | 💎 Buchmacher: {best_odd:.2f} ({val_pct:+}% Value)"
-        return f" | 📊 Buchmacher: {best_odd:.2f}"
+            return f" | 💎 {src_tag}: {best_odd:.2f} ({val_pct:+}% Value)"
+        return f" | 📊 {src_tag}: {best_odd:.2f}"
     return ""
+
+
+def get_api_status_line():
+    parts = ["📡 ESPN aktiv"]
+
+    sm_tok = _get_secret("SPORTMONKS_TOKEN")
+    if sm_tok:
+        sm_st = st.session_state.get("sm_status", "bereit")
+        parts.append("⚡ Sportmonks v3: aktiv" if sm_st in ("ok", "bereit") else f"⚡ Sportmonks: {sm_st}")
+
+    odds_key = _get_secret("ODDS_API_KEY")
+    if odds_key:
+        rem = st.session_state.get("odds_rem")
+        parts.append(f"💎 Odds-API: {rem}/500 Credits" if rem is not None else "💎 Odds-API: Bereit/500 Credits")
+
+    sharp_key = _get_secret("SHARP_API_KEY")
+    if sharp_key:
+        sh_st = st.session_state.get("sharp_status", "bereit")
+        parts.append("⚡ SharpAPI: aktiv" if sh_st in ("ok", "bereit") else f"⚡ SharpAPI: {sh_st}")
+
+    af_key = _get_secret("APIFOOTBALL_KEY")
+    if af_key:
+        af_st = st.session_state.get("af_status", "bereit")
+        af_rem = st.session_state.get("af_rem")
+        if af_st == "suspended":
+            parts.append("⚽ API-Football: pausiert")
+        elif af_rem is not None:
+            parts.append(f"⚽ API-Football: {af_rem}/100 heute übrig")
+        else:
+            parts.append("⚽ API-Football: aktiv")
+
+    goal_key = _get_secret("GOAL_API_KEY")
+    if goal_key:
+        g_st = st.session_state.get("goal_status", "bereit")
+        parts.append("🎯 GOAL-API: aktiv" if g_st in ("ok", "bereit") else f"🎯 GOAL-API: {g_st}")
+
+    return " | ".join(parts)
