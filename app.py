@@ -637,8 +637,8 @@ for row in st.session_state["alarm_log"]:
 
 for g in analyzed:
     if "trend" not in g:
-     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
-     g["trend_valid"] = False
+        g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
+        g["trend_valid"] = False
    g["quote"], g["markt"] = get_live_odds(
      g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
  )
