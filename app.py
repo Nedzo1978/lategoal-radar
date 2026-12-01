@@ -566,15 +566,15 @@ for g in analyzed:
     cur_w = [x for x in mh if now_ts - x["t"] <= 600]
     prev_w = [x for x in mh if 600 < now_ts - x["t"] <= 1200]
 
-    if len(cur_w) >= 2 and (cur_w[-1]["t"] - cur_w["t"]) >= 120:
-        dt_min = max((cur_w[-1]["t"] - cur_w["t"]) / 60.0, 2.0)
-        cur_rate = max(cur_w[-1]["b"] - cur_w["b"], 0.0) / dt_min
+    if len(cur_w) >= 2 and (cur_w[-1]["t"] - cur_w[0]["t"]) >= 120:
+        dt_min = max((cur_w[-1]["t"] - cur_w[0]["t"]) / 60.0, 2.0)
+        cur_rate = max(cur_w[-1]["b"] - cur_w[0]["b"], 0.0) / dt_min
         mom_druck = min(int((cur_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
         g["druck"] = min(int(round(0.65 * mom_druck + 0.35 * g["druck"])), 100)
 
-        if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w["t"]) >= 120:
-            prev_dt = max((prev_w[-1]["t"] - prev_w["t"]) / 60.0, 2.0)
-            prev_rate = max(prev_w[-1]["b"] - prev_w["b"], 0.0) / prev_dt
+        if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w[0]["t"]) >= 120:
+            prev_dt = max((prev_w[-1]["t"] - prev_w[0]["t"]) / 60.0, 2.0)
+            prev_rate = max(prev_w[-1]["b"] - prev_w[0]["b"], 0.0) / prev_dt
             prev_druck = min(int((prev_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
             g["trend"] = mom_druck - prev_druck
 by_all_id = {g["id"]: g for g in analyzed}
