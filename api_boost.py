@@ -25,9 +25,10 @@ def _fetch_goal_api(key):
     if not key:
         return [], "off"
     headers = {"X-API-Key": key, "Authorization": f"Bearer {key}"}
-    last_code = "err"
+    last_code = "conn_err"
     for url, params in (
         ("https://goal-api.com", {}),
+        ("https://goal-api.com", {"status": "LIVE"}),
         ("https://goal-api.com", {"status": "LIVE"}),
     ):
         try:
@@ -44,10 +45,10 @@ def _fetch_goal_api(key):
                     return [], "ok"
             if r.status_code == 429:
                 return [], "limit_429"
-        except Exception:
+        except Exception as e:
+            last_code = type(e).__name__
             continue
     return [], last_code
-
 
 def get_sportmonks_boost(heim, gast):
     token = _get_secret("SPORTMONKS_TOKEN")
