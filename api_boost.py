@@ -100,11 +100,10 @@ def _fetch_apifootball(key):
 def _fetch_goal_api(key):
     if not key:
         return [], "off"
-    headers = {"x-api-key": key, "Authorization": f"Bearer {key}"}
+    headers = {"X-API-Key": key, "Authorization": f"Bearer {key}"}
     for url, params in (
-        ("https://goal-api.com", {"status": "LIVE"}),
-        ("https://goal-api.com", {"live": "true"}),
         ("https://goal-api.com", {}),
+        ("https://goal-api.com", {"status": "LIVE"}),
     ):
         try:
             r = requests.get(url, headers=headers, params=params, timeout=6)
