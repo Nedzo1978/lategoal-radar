@@ -643,6 +643,7 @@ for g in analyzed:
      g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
  )
  trend_ok = g.get("trend_valid", False) and (g["trend"] >= -3)
+
     zeit_ok = (
         (start_hz1 <= g["min"] <= stop_hz1)
         if g["min"] <= 45
