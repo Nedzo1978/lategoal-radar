@@ -20,21 +20,33 @@ def _norm(txt):
     return re.sub(r"[^a-z0-9]", "", s)
 
 
-@st.cache_data(ttl=55, show_spinner=False)
-def _fetch_sportmonks(token):
-    if not token:
+@st.cache_data(ttl=180, show_spinner=False)
+def _fetch_goal_api(key):
+    if not key:
         return [], "off"
-    try:
-        r = requests.get(
-            "https://sportmonks.com",
-            params={"api_token": token, "include": "participants;statistics;scores;events"},
-            timeout=6,
-        )
-        if r.status_code != 200:
-            return [], f"err_{r.status_code}"
-        return r.json().get("data", []), "ok"
-    except Exception:
-        return [], "err"
+    headers = {"X-API-Key": key, "Authorization": f"Bearer {key}"}
+    last_code = "err"
+    for url, params in (
+        ("https://goal-api.com", {}),
+        ("https://goal-api.com", {"status": "LIVE"}),
+    ):
+        try:
+            r = requests.get(url, headers=headers, params=params, timeout=6)
+            last_code = f"HTTP_{r.status_code}"
+            if r.status_code == 200:
+                js = r.json()
+                if isinstance(js, list):
+                    return js, "ok"
+                if isinstance(js, dict):
+                    for k in ("data", "fixtures", "matches", "response", "results"):
+                        if isinstance(js.get(k), list):
+                            return js[k], "ok"
+                    return [], "ok"
+            if r.status_code == 429:
+                return [], "limit_429"
+        except Exception:
+            continue
+    return [], last_code
 
 
 def get_sportmonks_boost(heim, gast):
