@@ -327,13 +327,7 @@ def analyze(ev):
     red_h, red_a = sm_h.get("redcards", 0), sm_a.get("redcards", 0)
     red_bonus = 6 if (red_h != red_a) else 0
     bonus = (8 if max(hb, gb) >= 65 else 0) + red_bonus
-    if history_ready:
-        druck = min(
-            int((pressure_home + pressure_away) * faktor + bonus),
-            100
-        )
-    else:
-        druck = 0
+    base_druck = min(int((tempo * 55 * faktor) + bonus), 100)
 
     h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2) + (da_h * 0.35)
     g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2) + (da_a * 0.35)
@@ -372,7 +366,10 @@ def analyze(ev):
         "gst": gst,
         "ha": ha,
         "ga": ga,
-        "druck": druck,
+        "druck": base_druck,
+        "basis": basis,
+        "faktor": faktor,
+        "bonus": bonus,
         "dom_team": dom_team,
     }
 
@@ -553,6 +550,33 @@ live_raw = list(e for e in all_evs if e["status"]["type"]["state"] == "in")
 other_raw = tuple(islice((e for e in all_evs if e["status"]["type"]["state"] != "in"), 15))
 with ThreadPoolExecutor(max_workers=10) as ex:
     analyzed = list(ex.map(analyze, tuple(live_raw) + other_raw))
+now_ts = time.time()
+hist_store = st.session_state.setdefault("match_hist_v2", {})
+for g in analyzed:
+    if g.get("state") != "in":
+        continue
+    det_low = str(g.get("det", "")).lower()
+    if any(x in det_low for x in ("half", "ht", "pause")):
+        continue
+    hz_key = f"{g['id']}_{'1H' if g['min'] <= 45 and '2h' not in det_low else '2H'}"
+    mh = hist_store.setdefault(hz_key, [])
+    mh.append({"t": now_ts, "b": g.get("basis", 0.0)})
+    mh[:] = [x for x in mh if now_ts - x["t"] <= 1200]
+
+    cur_w = [x for x in mh if now_ts - x["t"] <= 600]
+    prev_w = [x for x in mh if 600 < now_ts - x["t"] <= 1200]
+
+    if len(cur_w) >= 2 and (cur_w[-1]["t"] - cur_w["t"]) >= 120:
+        dt_min = max((cur_w[-1]["t"] - cur_w["t"]) / 60.0, 2.0)
+        cur_rate = max(cur_w[-1]["b"] - cur_w["b"], 0.0) / dt_min
+        mom_druck = min(int((cur_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
+        g["druck"] = min(int(round(0.65 * mom_druck + 0.35 * g["druck"])), 100)
+
+        if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w["t"]) >= 120:
+            prev_dt = max((prev_w[-1]["t"] - prev_w["t"]) / 60.0, 2.0)
+            prev_rate = max(prev_w[-1]["b"] - prev_w["b"], 0.0) / prev_dt
+            prev_druck = min(int((prev_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
+            g["trend"] = mom_druck - prev_druck
 by_all_id = {g["id"]: g for g in analyzed}
 speech_queue = []
 
@@ -611,7 +635,8 @@ for row in st.session_state["alarm_log"]:
                 row["_locked"] = True
 
 for g in analyzed:
-    g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
+    if "trend" not in g:
+        g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
     g["quote"], g["markt"] = get_live_odds(
         g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
     )
