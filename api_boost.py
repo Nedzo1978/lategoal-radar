@@ -312,7 +312,7 @@ def get_api_status_line(extra_count=0):
         parts.append("🎯 GOAL-API: aktiv" if g_st in ("ok", "bereit") else f"🎯 GOAL-API: {g_st}")
 
     return " | ".join(parts)
-
+    
 def get_dynamic_leagues(extra_leagues=None, league_names=None):
     extra_leagues = dict(extra_leagues or {})
     league_names = dict(league_names or {})
