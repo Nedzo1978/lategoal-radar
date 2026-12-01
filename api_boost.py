@@ -90,29 +90,19 @@ def get_sportmonks_boost(heim, gast):
 def _fetch_goal_api(key):
     if not key:
         return [], "off"
-    headers = {"Authorization": f"Bearer {key}"}
-    last_st = "err"
-    for url, params in (
-        ("https://goal-api.com", {"status": "LIVE"}),
-        ("https://goal-api.com", {}),
-        ("https://api.goal-api.com/v1/leagues", {"limit": 1}),
-    ):
-        try:
-            r = requests.get(url, headers=headers, params=params, timeout=6)
-            last_st = f"HTTP_{r.status_code}"
-            if r.status_code == 200:
-                js = r.json()
-                d = js.get("data", js) if isinstance(js, dict) else js
-                if isinstance(d, list):
-                    return d, "ok"
-                if isinstance(d, dict):
-                    for k in ("matches", "fixtures", "items", "results"):
-                        if isinstance(d.get(k), list):
-                            return d[k], "ok"
-                    return [], "ok"
-        except Exception:
-            continue
-    return [], last_st
+    try:
+        r = requests.get(
+            "https://goal-api.com",
+            headers={"Authorization": f"Bearer {key}"},
+            timeout=6,
+        )
+        if r.status_code != 200:
+            return [], f"HTTP_{r.status_code}"
+        js = r.json()
+        items = js.get("data", []) if isinstance(js, dict) else []
+        return (items if isinstance(items, list) else []), "ok"
+    except Exception:
+        return [], "err"
 
 
 @st.cache_data(ttl=90, show_spinner=False)
@@ -173,28 +163,28 @@ def get_extra_live_events(seen_pairs):
         g_rows, g_status = _fetch_goal_api(goal_key)
         st.session_state["goal_status"] = g_status
         for m in g_rows:
-            ht = m.get("homeTeam") or m.get("home_team") or {}
-            at = m.get("awayTeam") or m.get("away_team") or {}
-            hn = ht.get("name", "") if isinstance(ht, dict) else str(ht)
-            an = at.get("name", "") if isinstance(at, dict) else str(at)
+            hn = str(m.get("homeTeamName") or "")
+            an = str(m.get("awayTeamName") or "")
             pair = (_norm(hn), _norm(an))
-            if not pair[0] or not pair[1] or pair in seen_pairs:
+            if not pair or not pair or pair in seen_pairs:
                 continue
             seen_pairs.add(pair)
-            lg_obj = m.get("competition") or m.get("league") or {}
-            lg_name = lg_obj.get("name", "GOAL-API Live") if isinstance(lg_obj, dict) else str(lg_obj)
-            sc = m.get("score") or {}
-            th = sc.get("home", m.get("homeScore", 0))
-            tg = sc.get("away", m.get("awayScore", 0))
-            elp = int(m.get("minute") or m.get("elapsed") or 0)
+            lg_name = m.get("leagueName") or "GOAL-API Live"
+            country = m.get("countryName") or ""
+            label = f"🎯 {country}: {lg_name}" if country else f"🎯 {lg_name}"
+            th = m.get("homeTeamScore") or "0"
+            tg = m.get("awayTeamScore") or "0"
+            elp = int(m.get("matchElapsed") or 0)
+            period = str(m.get("matchPeriod") or "")
+            det = "HT" if "HALF_TIME" in period else f"{elp}'"
             extra.append({
-                "id": f"goal_{m.get('id', pair[0]+pair[1])}",
-                "_league_label": f"🎯 {lg_name}",
-                "status": {"type": {"state": "in", "detail": f"{elp}'"}},
+                "id": f"goal_{m.get('id', pair+pair)}",
+                "_league_label": label,
+                "status": {"type": {"state": "in", "detail": det}},
                 "competitions": [{
                     "competitors": [
-                        {"homeAway": "home", "team": {"displayName": hn}, "score": str(th or 0), "statistics": []},
-                        {"homeAway": "away", "team": {"displayName": an}, "score": str(tg or 0), "statistics": []},
+                        {"homeAway": "home", "team": {"displayName": hn}, "score": str(th), "statistics": []},
+                        {"homeAway": "away", "team": {"displayName": an}, "score": str(tg), "statistics": []},
                     ]
                 }],
             })
