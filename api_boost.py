@@ -327,7 +327,4 @@ def get_dynamic_leagues(extra_leagues=None, league_names=None):
             league_names[lg_code] = lg_label
             added += 1
     return extra_leagues, league_names, added
-        lg = ev.get("_league_label", "🌍 Live-Liga")
-        leagues.setdefault(lg, []).append(ev)
-    return leagues
 
