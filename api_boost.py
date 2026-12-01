@@ -277,7 +277,7 @@ def check_alarm_value(g):
     return ""
 
 
-def get_api_status_line():
+def get_api_status_line(extra_count=0):
     parts = ["📡 ESPN aktiv"]
 
     sm_tok = _get_secret("SPORTMONKS_TOKEN")
