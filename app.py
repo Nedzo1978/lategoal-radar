@@ -567,16 +567,17 @@ for g in analyzed:
     prev_w = [x for x in mh if 600 < now_ts - x["t"] <= 1200]
 
     if len(cur_w) >= 2 and (cur_w[-1]["t"] - cur_w[0]["t"]) >= 120:
-        dt_min = max((cur_w[-1]["t"] - cur_w[0]["t"]) / 60.0, 2.0)
-        cur_rate = max(cur_w[-1]["b"] - cur_w[0]["b"], 0.0) / dt_min
-        mom_druck = min(int((cur_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
-        g["druck"] = min(int(round(0.65 * mom_druck + 0.35 * g["druck"])), 100)
+     dt_min = max((cur_w[-1]["t"] - cur_w[0]["t"]) / 60.0, 2.0)
+     cur_rate = max(cur_w[-1]["b"] - cur_w[0]["b"], 0.0) / dt_min
+     mom_druck = min(int((cur_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
+     g["druck"] = min(int(round(0.65 * mom_druck + 0.35 * g["druck"])), 100)
 
-        if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w[0]["t"]) >= 120:
-            prev_dt = max((prev_w[-1]["t"] - prev_w[0]["t"]) / 60.0, 2.0)
-            prev_rate = max(prev_w[-1]["b"] - prev_w[0]["b"], 0.0) / prev_dt
-            prev_druck = min(int((prev_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
-            g["trend"] = mom_druck - prev_druck
+     if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w[0]["t"]) >= 120:
+         prev_dt = max((prev_w[-1]["t"] - prev_w[0]["t"]) / 60.0, 2.0)
+         prev_rate = max(prev_w[-1]["b"] - prev_w[0]["b"], 0.0) / prev_dt
+         prev_druck = min(int((prev_rate * 55 * g.get("faktor", 1.0)) + g.get("bonus", 0)), 100)
+         g["trend"] = mom_druck - prev_druck
+         g["trend_valid"] = True
 by_all_id = {g["id"]: g for g in analyzed}
 speech_queue = []
 
@@ -636,11 +637,12 @@ for row in st.session_state["alarm_log"]:
 
 for g in analyzed:
     if "trend" not in g:
-        g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
-    g["quote"], g["markt"] = get_live_odds(
-        g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
-    )
-    trend_ok = g["trend"] >= -3
+     g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
+     g["trend_valid"] = False
+ g["quote"], g["markt"] = get_live_odds(
+     g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
+ )
+ trend_ok = g.get("trend_valid", False) and (g["trend"] >= -3)
     zeit_ok = (
         (start_hz1 <= g["min"] <= stop_hz1)
         if g["min"] <= 45
