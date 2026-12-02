@@ -341,7 +341,8 @@ def load_espn():
             ("uefa.europa", "🇪🇺 Europa League"),
             ("esp.copa_del_rey", "🇪🇸 Copa del Rey"),
         ]
-
+    if not any(c == "all" for c, _ in leagues_to_scan):
+        leagues_to_scan.append(("all", "🌍 Weltweit / Pokale"))
     def fetch_league(item):
         code, label = item[0], item[1]
         try:
@@ -368,7 +369,7 @@ def load_espn():
 
     order = {"in": 0, "pre": 1, "post": 2}
     with ThreadPoolExecutor(max_workers=10) as ex:
-        analyzed = list(ex.map(analyze, tuple(evs[:55])))
+        analyzed = list(ex.map(analyze, tuple(evs[:90])))
 
     now_ts = time.time()
     for g in analyzed:
