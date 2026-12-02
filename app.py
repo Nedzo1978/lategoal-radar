@@ -649,10 +649,17 @@ if active_alarms:
 if speech_queue:
     play_alarm(" ... ".join(speech_queue))
 if not active_alarms:
-    with st.columns(3)[0]:
-        html(
-            f'[[div class="alarm-card" style="opacity:0.75;border-style:dashed;"]][[div class="alarm-card-top"]][[span]]🧪 DEMO-VORSCHAU • Premier League[[/span]][[span]]⏱️ 74. Min.[[/span]][[/div]][[div class="alarm-card-match"]]Arsenal 1:1 Man. United[[/div]][[div class="alarm-card-tip"]]🎯 Über 2.5 Tore • Quote 1.85[[/div]][[div class="alarm-card-meta"]][[span]]🔥 Druck: 82 (+14%)[[/span]][[span]]💰 {einsatz_empf:.2f} €[[/span]][[/div]][[/div]]'
-        )
+    demos = (
+        ("🧪 DEMO • Premier League", "74. Min.", "Arsenal 1:1 Man. United", "Über 2.5 Tore", "1.85", "82 (+14%)"),
+        ("🧪 DEMO • Bundesliga", "33. Min.", "VfB Stuttgart 0:0 Bayern", "1. HZ Über 0.5", "1.72", "79 (+11%)"),
+        ("🧪 DEMO • Serie A", "78. Min.", "Inter Mailand 2:1 AC Mailand", "Über 3.5 Tore", "1.95", "86 (+18%)"),
+    )
+    d_cols = st.columns(3)
+    for idx, (d_lg, d_mn, d_sp, d_mk, d_qt, d_dr) in enumerate(demos):
+        with d_cols[idx]:
+            html(
+                f'[[div class="alarm-card" style="opacity:0.75;border-style:dashed;"]][[div class="alarm-card-top"]][[span]]{d_lg}[[/span]][[span]]⏱️ {d_mn}[[/span]][[/div]][[div class="alarm-card-match"]]{d_sp}[[/div]][[div class="alarm-card-tip"]]🎯 {d_mk} • Quote {d_qt}[[/div]][[div class="alarm-card-meta"]][[span]]🔥 Druck: {d_dr}[[/span]][[span]]💰 {einsatz_empf:.2f} €[[/span]][[/div]][[/div]]'
+            )
 display_list = list(g for g in analyzed if g["state"] == "in") or analyzed
 
 live_top5 = tuple(islice((g for g in analyzed if g["state"] == "in"), 5))
