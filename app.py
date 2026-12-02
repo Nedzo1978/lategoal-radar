@@ -665,10 +665,10 @@ opts = [
 ]
 g = games[opts.index(st.selectbox("🔍 Alle Spiele im Detail prüfen:", opts))]
 
-c1, c2 = st.columns((1.25, 1.15))
+c1, c2 = st.columns((1.15, 1.35))
 with c1:
     html(
-        f"[[div class='card' style='padding:12px 16px;margin-bottom:10px;']][[div style='font-size:12px;color:#80cbc4;margin-bottom:4px;']]🏟️ {g['ln']} • {g['det']} ({g['min']}. Min.)[[/div]][[h3 style='text-align:center;margin:0;']]{g['heim']} &nbsp; [[span style='color:#00e676;']]{g['th']} : {g['tg']}[[/span]] &nbsp; {g['gast']}[[/h3]][[/div]]"
+        f"[[div class='card' style='padding:12px 16px;margin-bottom:12px;']][[div style='font-size:12px;color:#80cbc4;margin-bottom:4px;']]🏟️ {g['ln']} • {g['det']} ({g['min']}. Min.)[[/div]][[h3 style='text-align:center;margin:0;']]{g['heim']} &nbsp; [[span style='color:#00e676;']]{g['th']} : {g['tg']}[[/span]] &nbsp; {g['gast']}[[/h3]][[/div]]"
     )
     for lbl, vh, va in (
         ("Ballbesitz %", g["hb"], g["gb"]),
@@ -679,63 +679,37 @@ with c1:
     ):
         tot = max(vh + va, 1)
         ca_col, cb_col, cc_col = st.columns((0.8, 4.4, 0.8))
-        ca_col.markdown(f"<div style='text-align:right;font-weight:700;font-size:13px;'>{vh}</div>", unsafe_allow_html=True)
+        ca_col.markdown(f"<div style='text-align:right;font-weight:800;font-size:15px;padding-top:4px;'>{vh}</div>", unsafe_allow_html=True)
         cb_col.markdown(
-            f"<div style='text-align:center;font-size:11px;line-height:1.1;margin-bottom:2px;'>{lbl}</div><div style='background:#2a1b54;border-radius:6px;height:7px;overflow:hidden;'><div style='background:#00e676;width:{int(vh/tot*100)}%;height:100%;'></div></div>",
+            f"<div style='text-align:center;font-size:13px;font-weight:600;margin-bottom:3px;'>{lbl}</div><div style='background:#2a1b54;border-radius:6px;height:10px;overflow:hidden;'><div style='background:#00e676;width:{int(vh/tot*100)}%;height:100%;'></div></div>",
             unsafe_allow_html=True,
         )
-        cc_col.markdown(f"<div style='font-weight:700;font-size:13px;'>{va}</div>", unsafe_allow_html=True)
+        cc_col.markdown(f"<div style='font-weight:800;font-size:15px;padding-top:4px;'>{va}</div>", unsafe_allow_html=True)
 
 with c2:
-    cg, ct = st.columns((1.2, 1))
-    with cg:
-        fig = go.Figure(
-            go.Indicator(
-                mode="gauge+number",
-                value=g["druck"],
-                title={"text": "Gesamtdruck", "font": {"size": 12, "color": "#b39ddb"}},
-                number={"suffix": "/100", "font": {"size": 24}},
-                gauge={
-                    "axis": {"range": (0, 100)},
-                    "bar": {"color": "#00e676"},
-                    "steps": (
-                        {"range": (0, 50), "color": "#1e1640"},
-                        {"range": (50, 75), "color": "#3d2c0d"},
-                        {"range": (75, 100), "color": "#0f3d28"},
-                    ),
-                },
-            )
-        )
-        fig.update_layout(
-            height=155,
-            margin={"t": 28, "b": 4, "l": 12, "r": 12},
-            paper_bgcolor="rgba(0,0,0,0)",
-            font={"color": "white"},
-        )
-        st.plotly_chart(fig, use_container_width=True)
-    with ct:
-        trend = g["trend"]
-        st_txt, st_col = (
-            ("🚀 STEIGT", "#00e676")
-            if trend >= 5
-            else (("📉 SINKT", "#ff5252") if trend <= -5 else ("➡️ STABIL", "#ffd54f"))
-        )
-        dom_txt = g.get("dom_team", "")
-        html(
-            f"[[div style='padding-top:6px;']][[small]]📈 Drucktrend[[/small]][[h3 style='color:{st_col};margin:2px 0;']]{st_txt} ({trend:+}%)[[/h3]][[small]]🎯 Dominanz:[[/small]][[div style='color:#ffd54f;font-size:13px;font-weight:bold;margin-top:2px;']]{dom_txt}[[/div]][[/div]]"
-        )
-    ch_g, cg_g = st.columns(2)
+    trend = g["trend"]
+    st_txt, st_col = (
+        ("🚀 STEIGT", "#00e676")
+        if trend >= 5
+        else (("📉 SINKT", "#ff5252") if trend <= -5 else ("➡️ STABIL", "#ffd54f"))
+    )
+    dom_txt = g.get("dom_team", "")
+    html(
+        f"[[div class='card' style='padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;']][[span]]📈 Trend: [[b style='color:{st_col};']]{st_txt} ({trend:+}%)[[/b]][[/span]][[span]]🎯 [[b style='color:#ffd54f;']]{dom_txt}[[/b]][[/span]][[/div]]"
+    )
+    g1, g2, g3 = st.columns(3)
     for col_box, title_txt, val_d, bar_col in (
-        (ch_g, f"🏠 {g['heim'][:14]}", g.get("druck_heim", 0), "#00e676"),
-        (cg_g, f"✈️ {g['gast'][:14]}", g.get("druck_gast", 0), "#ffd54f"),
+        (g1, "🔥 Gesamt", g["druck"], "#00e676"),
+        (g2, f"🏠 {g['heim'][:12]}", g.get("druck_heim", 0), "#00b0ff"),
+        (g3, f"✈️ {g['gast'][:12]}", g.get("druck_gast", 0), "#ffd54f"),
     ):
         with col_box:
-            fig_sub = go.Figure(
+            fig_g = go.Figure(
                 go.Indicator(
                     mode="gauge+number",
                     value=val_d,
-                    title={"text": title_txt, "font": {"size": 12, "color": "white"}},
-                    number={"suffix": "/100", "font": {"size": 18}},
+                    title={"text": title_txt, "font": {"size": 13, "color": "white"}},
+                    number={"suffix": "/100", "font": {"size": 20}},
                     gauge={
                         "axis": {"range": (0, 100)},
                         "bar": {"color": bar_col},
@@ -747,13 +721,13 @@ with c2:
                     },
                 )
             )
-            fig_sub.update_layout(
-                height=135,
-                margin={"t": 34, "b": 4, "l": 10, "r": 10},
+            fig_g.update_layout(
+                height=180,
+                margin={"t": 45, "b": 10, "l": 10, "r": 10},
                 paper_bgcolor="rgba(0,0,0,0)",
                 font={"color": "white"},
             )
-            st.plotly_chart(fig_sub, use_container_width=True)
+            st.plotly_chart(fig_g, use_container_width=True)
     with ct:
         trend = g["trend"]
         st_txt, st_col = (
