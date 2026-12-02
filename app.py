@@ -26,7 +26,7 @@ st.set_page_config(page_title="LateGoal Radar 2.1", layout="wide")
 st_autorefresh(interval=45000, key="datarefresh")
 
 DEFAULT_CFG = {
-    "profil": "⚡ Standard (Wochentags)",
+    "profil": "⚡ Standard",
     "min_druck": 70,
     "min_quote": 1.60,
     "max_quote": 2.15,
