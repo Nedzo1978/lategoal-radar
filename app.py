@@ -648,6 +648,11 @@ if active_alarms:
 
 if speech_queue:
     play_alarm(" ... ".join(speech_queue))
+if not active_alarms:
+    with st.columns(3)[0]:
+        html(
+            f'[[div class="alarm-card" style="opacity:0.75;border-style:dashed;"]][[div class="alarm-card-top"]][[span]]🧪 DEMO-VORSCHAU • Premier League[[/span]][[span]]⏱️ 74. Min.[[/span]][[/div]][[div class="alarm-card-match"]]Arsenal 1:1 Man. United[[/div]][[div class="alarm-card-tip"]]🎯 Über 2.5 Tore • Quote 1.85[[/div]][[div class="alarm-card-meta"]][[span]]🔥 Druck: 82 (+14%)[[/span]][[span]]💰 {einsatz_empf:.2f} €[[/span]][[/div]][[/div]]'
+        )
 display_list = list(g for g in analyzed if g["state"] == "in") or analyzed
 
 live_top5 = tuple(islice((g for g in analyzed if g["state"] == "in"), 5))
