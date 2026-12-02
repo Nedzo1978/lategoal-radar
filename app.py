@@ -769,9 +769,9 @@ if st.session_state["alarm_log"]:
 
     c_exp1, c_exp2, c_exp3 = st.columns((1.5, 1.5, 1))
     with c_exp1:
-        csv_lines = [";".join(cols)]
-        for r in log_view:
-            csv_lines.append(";".join(str(r.get(k, "")).replace(";", ",") for k in cols))
+        csv_lines = [";".join(csv_cols)]
+        for r in st.session_state["alarm_log"]:
+            csv_lines.append(";".join(str(r.get(k, "")).replace(";", ",") for k in csv_cols))
         st.download_button(
             "📥 Verlauf als CSV-Tabelle herunterladen",
             data="\n".join(csv_lines).encode("utf-8-sig"),
