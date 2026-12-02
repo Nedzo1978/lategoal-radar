@@ -339,6 +339,7 @@ def load_espn():
             ("fra.1", "🇫🇷 Ligue 1"),
             ("uefa.champions", "🇪🇺 Champions League"),
             ("uefa.europa", "🇪🇺 Europa League"),
+            ("esp.copa_del_rey", "🇪🇸 Copa del Rey"),
         ]
 
     def fetch_league(item):
