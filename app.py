@@ -319,7 +319,7 @@ def load_espn():
     leagues_to_scan = get_dynamic_leagues()
 
     def fetch_league(item):
-         code, label = (item, leagues_to_scan[item]) if isinstance(leagues_to_scan, dict) else (item[0], item[1])
+        code, label = (item, leagues_to_scan[item]) if isinstance(leagues_to_scan, dict) else (item[0], item[1])
         try:
             r = requests.get(
                 f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=6
