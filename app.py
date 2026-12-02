@@ -347,19 +347,23 @@ def load_espn():
         code, label = item[0], item[1]
         try:
             r = requests.get(
-                f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=6
+                f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=4
             )
             if r.status_code != 200:
                 return ()
             out = []
             for e in r.json().get("events", ()):
-                e["_liga_label"] = label
+                if code == "all":
+                    lg_name = (e.get("league") or {}).get("name") or label
+                    e["_liga_label"] = f"🌍 {lg_name}"
+                else:
+                    e["_liga_label"] = label
                 out.append(e)
             return out
         except Exception:
             return ()
 
-    with ThreadPoolExecutor(max_workers=12) as ex:
+    with ThreadPoolExecutor(max_workers=10) as ex:
         for batch in ex.map(fetch_league, leagues_to_scan):
             for e in batch:
                 eid = e.get("id")
@@ -368,8 +372,9 @@ def load_espn():
                     evs.append(e)
 
     order = {"in": 0, "pre": 1, "post": 2}
+    evs.sort(key=lambda e: order.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
     with ThreadPoolExecutor(max_workers=10) as ex:
-        analyzed = list(ex.map(analyze, tuple(evs[:90])))
+        analyzed = list(ex.map(analyze, tuple(evs[:65])))
 
     now_ts = time.time()
     for g in analyzed:
