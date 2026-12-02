@@ -615,10 +615,12 @@ if aktive_alarme:
         html(
             f"[[div class='alarm-box']]🚨 TOR-ALARM ({len(aktive_alarme)} {'SPIEL' if len(aktive_alarme) == 1 else 'SPIELE'}) • JETZT HANDELN![[/div]]"
         )
+        card_cols = st.columns(3)
         for idx, g in enumerate(aktive_alarme):
-            html(
-                f"[[div class='alarm-card']][[div class='alarm-card-top']][[span]]#{idx+1} • {g['ln']}[[/span]][[span]]⏱️ {g['min']}. Minute ({g['th']}:{g['tg']})[[/span]][[/div]][[div class='alarm-card-match']]⚽ {g['heim']} vs. {g['gast']}[[/div]][[div class='alarm-card-tip']]🎯 Tipp: {g['markt']} Tore @ Quote {g['quote']:.2f}[[/div]][[div class='alarm-card-meta']][[span]]🔥 Gesamt: {g['druck']}/100 (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)})[[/span]][[span]]📈 Trend: {g['trend']:+}%[[/span]][[/div]][[/div]]"
-            )
+            with card_cols[idx % 3]:
+                html(
+                    f"[[div class='alarm-card' style='padding:10px 12px;margin-bottom:8px;']][[div class='alarm-card-top']]#{idx+1} • {g['min']}. Min. ({g['th']}:{g['tg']})[[/div]][[div class='alarm-card-match' style='font-size:14px;']]{g['heim']} vs. {g['gast']}[[/div]][[div class='alarm-card-tip' style='font-size:13px;padding:4px 8px;']]🎯 {g['markt']} @ {g['quote']:.2f}[[/div]][[div class='alarm-card-meta']]🔥 {g['druck']} (🏠{g.get('druck_heim', 0)}|✈️{g.get('druck_gast', 0)}) • 📈 {g['trend']:+}%[[/div]][[/div]]"
+                )
     with col_bet:
         html(
             f"[[div class='bet-box']][[b]]💰 EMPFOHLENER EINSATZ[[/b]][[br]][[span style='font-size:28px;color:#ffd54f;font-weight:bold;']]{wetteinsatz:.2f} €[[/span]][[br]][[small]]{risiko_pct:.1f}% von {bankroll:.2f} € Bankroll[[/small]][[/div]]"
