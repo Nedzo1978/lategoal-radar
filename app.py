@@ -702,11 +702,10 @@ with c2:
             else (("📉 SINKT", "#ff5252") if trend <= -5 else ("➡️ STABIL", "#ffd54f"))
         )
         dom_txt = g.get("dom_team", "")
-        dh_val = g.get("druck_heim", 0)
-        dg_val = g.get("druck_gast", 0)
+        
         html(
-            f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{st_col};margin:0;']]{st_txt}[[/h2]][[b]]{trend:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🏠 Heim-Druck: {dh_val}/100 | ✈️ Gast-Druck: {dg_val}/100[[/b]][[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
-        )
+         f"[[b]]📈 Drucktrend[[/b]][[h2 style='color:{st_col};margin:0;']]{st_txt}[[/h2]][[b]]{trend:+} %[[/b]] (letzte 10 Min.)[[br]][[br]][[b]]🎯 Dominanz:[[/b]][[div style='color:#ffd54f;font-size:16px;font-weight:bold;margin-top:4px;']]{dom_txt}[[/div]]"
+     )
     ch_g, cg_g = st.columns(2)
     for col_box, title_txt, val_d, bar_col in (
         (ch_g, f"🏠 {g['heim'][:14]}", g.get("druck_heim", 0), "#00e676"),
