@@ -730,8 +730,8 @@ with c2:
                 )
             )
             fig_sub.update_layout(
-                height=155,
-                margin={"t": 32, "b": 5, "l": 10, "r": 10},
+                height=190,
+                margin={"t": 55, "b": 10, "l": 15, "r": 15},
                 paper_bgcolor="rgba(0,0,0,0)",
                 font={"color": "white"},
             )
