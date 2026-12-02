@@ -639,27 +639,27 @@ else:
         f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
     )
 
-st.subheader("🔥 Top-5 Live-Kandidaten (Vorschau)")
-top_rows = []
-for x in islice((g for g in games if g["state"] == "in"), 5):
-    top_rows.append(
-        {
-            "Liga": x["ln"],
-            "Spiel": f"{x['heim']} vs. {x['gast']}",
-            "Stand": f"{x['th']}:{x['tg']}",
-            "Min.": f"{x['min']}'",
-            "Druck": f"{x['druck']}/100",
-            "Druck H/G": f"🏠 {x.get('druck_heim', 0)} | ✈️ {x.get('druck_gast', 0)}",
-            "Trend": f"{x['trend']:+}%",
-            "Dominanz": x.get("dom_team", ""),
-            "Tipp": x["markt"],
-            "Quote": f"{x['quote']:.2f}",
-        }
-    )
-if top_rows:
-    st.dataframe(top_rows, use_container_width=True, hide_index=True)
-else:
-    st.caption("Aktuell keine Live-Spiele im Gange.")
+with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
+    top_rows = []
+    for x in islice((g for g in games if g["state"] == "in"), 5):
+        top_rows.append(
+            {
+                "Liga": x["ln"],
+                "Spiel": f"{x['heim']} vs. {x['gast']}",
+                "Stand": f"{x['th']}:{x['tg']}",
+                "Min.": f"{x['min']}'",
+                "Druck": f"{x['druck']}/100",
+                "Druck H/G": f"🏠 {x.get('druck_heim', 0)} | ✈️ {x.get('druck_gast', 0)}",
+                "Trend": f"{x['trend']:+}%",
+                "Dominanz": x.get("dom_team", ""),
+                "Tipp": x["markt"],
+                "Quote": f"{x['quote']:.2f}",
+            }
+        )
+    if top_rows:
+        st.dataframe(top_rows, use_container_width=True, hide_index=True)
+    else:
+        st.caption("Aktuell keine Live-Spiele im Gange.")
 st.markdown("---")
 opts = [
     f"{'🔴 LIVE' if g['state']=='in' else ('✅ BEENDET' if g['state']=='post' else '⏳ GEPLANT')} | {g['ln']} | {g['heim']} {g['th']}:{g['tg']} {g['gast']} ({g['det']}) | Druck: {g['druck']}"
