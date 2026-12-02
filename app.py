@@ -556,6 +556,19 @@ for g in games:
     ):
         aktive_alarme.append(g)
 
+g_map = {str(x["id"]): x for x in games}
+for entry in st.session_state["alarm_log"]:
+    eid_str = str(entry.get("eid", ""))
+    ziel = entry.get("ziel_tore")
+    g_cur = g_map.get(eid_str)
+    if g_cur and ziel is not None and (g_cur["th"] + g_cur["tg"]) >= int(ziel):
+        hit_key = f"hit_{entry.get('key', eid_str)}"
+        if hit_key not in st.session_state["goal_spoken"]:
+            st.session_state["goal_spoken"].add(hit_key)
+            play_alarm(
+                f"Tooor! Treffer bei {g_cur['heim']} gegen {g_cur['gast']}! Neuer Spielstand {g_cur['th']} zu {g_cur['tg']}."
+            )
+            break
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
