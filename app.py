@@ -711,7 +711,36 @@ with c2:
         st.info(
             f"💡 **Live-Quoten-Schätzung:** {g['markt']} Tore → **Quote {g['quote']:.2f}**"
         )
-
+    ch_g, cg_g = st.columns(2)
+    for col_box, title_txt, val_d, bar_col in (
+        (ch_g, f"🏠 {g['heim'][:14]}", g.get("druck_heim", 0), "#00e676"),
+        (cg_g, f"✈️ {g['gast'][:14]}", g.get("druck_gast", 0), "#ffd54f"),
+    ):
+        with col_box:
+            fig_sub = go.Figure(
+                go.Indicator(
+                    mode="gauge+number",
+                    value=val_d,
+                    title={"text": title_txt, "font": {"size": 13, "color": "white"}},
+                    number={"suffix": "/100", "font": {"size": 20}},
+                    gauge={
+                        "axis": {"range": (0, 100)},
+                        "bar": {"color": bar_col},
+                        "steps": (
+                            {"range": (0, 50), "color": "#1e1640"},
+                            {"range": (50, 75), "color": "#3d2c0d"},
+                            {"range": (75, 100), "color": "#0f3d28"},
+                        ),
+                    },
+                )
+            )
+            fig_sub.update_layout(
+                height=155,
+                margin={"t": 32, "b": 5, "l": 10, "r": 10},
+                paper_bgcolor="rgba(0,0,0,0)",
+                font={"color": "white"},
+            )
+            st.plotly_chart(fig_sub, use_container_width=True)
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
