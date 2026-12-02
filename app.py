@@ -753,6 +753,19 @@ with c2:
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
+    all_logs = st.session_state["alarm_log"]
+    wins = sum(1 for r in all_logs if str(r.get("Ergebnis", "")).startswith("✅"))
+    losses = sum(1 for r in all_logs if str(r.get("Ergebnis", "")).startswith("❌"))
+    open_cnt = sum(1 for r in all_logs if str(r.get("Ergebnis", "")).startswith("⏳"))
+    decided = wins + losses
+    win_rate = (wins / decided * 100) if decided > 0 else 0.0
+
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("📋 Gesamt", len(all_logs))
+    m2.metric("✅ Treffer", wins)
+    m3.metric("❌ Verloren", losses)
+    m4.metric("⏳ Offen", open_cnt)
+    m5.metric("🎯 Trefferquote", f"{win_rate:.1f} %")
     view_cols = (
         "Datum",
         "Uhrzeit",
@@ -767,6 +780,7 @@ if st.session_state["alarm_log"]:
         "Quote",
         "Ergebnis",
     )
+    
     csv_cols = (
         "Datum",
         "Uhrzeit",
