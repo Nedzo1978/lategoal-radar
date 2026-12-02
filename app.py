@@ -498,6 +498,117 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
     if new_cfg != st.session_state["saved_cfg"]:
         st.session_state["saved_cfg"] = new_cfg
         save_settings(new_cfg)
+games = load_espn()
+if not games:
+    st.warning("Aktuell sind keine Spiele geladen. Bitte Seite neu laden.")
+    st.stop()
+
+aktive_alarme = []
+for g in games:
+    if g["state"] != "in":
+        continue
+    im_fenster = (start_hz1 <= g["min"] <= stop_hz1) or (
+        start_hz2 <= g["min"] <= stop_hz2
+    )
+    knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
+    quote_ok = min_quote <= g["quote"] <= max_quote
+    if (
+        im_fenster
+        and knapp_ok
+        and quote_ok
+        and g["druck"] >= min_druck
+        and g["trend"] >= 0
+    ):
+        aktive_alarme.append(g)
+
+if aktive_alarme:
+    wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
+    top_a = aktive_alarme[0]
+    alarm_key = f"{top_a['id']}_{top_a['th']}_{top_a['tg']}_{top_a['markt']}"
+    last_min = st.session_state["spoken_keys"].get(alarm_key, -99)
+    should_speak = (top_a["min"] - last_min) >= 5
+    if should_speak:
+        st.session_state["spoken_keys"][alarm_key] = top_a["min"]
+    jetzt_de = datetime.now(ZoneInfo("Europe/Berlin"))
+    for g in aktive_alarme:
+        g_key = f"{g['id']}_{g['th']}_{g['tg']}_{g['markt']}"
+        if not any(x.get("key") == g_key for x in st.session_state["alarm_log"]):
+            st.session_state["alarm_log"].insert(
+                0,
+                {
+                    "key": g_key,
+                    "eid": g["id"],
+                    "heim": g["heim"],
+                    "gast": g["gast"],
+                    "ziel_tore": g["th"] + g["tg"] + 1,
+                    "Datum": jetzt_de.strftime("%Y-%m-%d"),
+                    "Uhrzeit": jetzt_de.strftime("%H:%M"),
+                    "Profil": profil,
+                    "Liga": g["ln"],
+                    "Spiel": f"{g['heim']} vs. {g['gast']}",
+                    "Stand": f"{g['th']}:{g['tg']}",
+                    "Min.": f"{g['min']}'",
+                    "Druck": f"{g['druck']}/100",
+                    "Druck H/G": f"{g.get('druck_heim', 0)} : {g.get('druck_gast', 0)}",
+                    "Trend": f"{g['trend']:+}%",
+                    "Dominanz": g.get("dom_team", ""),
+                    "Tipp": g["markt"],
+                    "Quote": f"{g['quote']:.2f}",
+                    "Ergebnis": "⏳ Läuft...",
+                },
+            )
+            val_tg = check_alarm_value(g)
+            send_telegram(
+                f"<blockquote>🟨🟨🟨 <b>NEUER LIVE-ALARM</b> 🟨🟨🟨\n🏆 {g['ln']} • {g['min']}. Min.\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n🔥 Gesamt: <b>{g['druck']}/100</b> (🏠 <b>{g.get('druck_heim', 0)}</b> | ✈️ <b>{g.get('druck_gast', 0)}</b>) | 📈 Trend: <b>{g['trend']:+}%</b>\n🎯 Tipp: <b>{g['markt']} Tore</b> | Quote: <b>{g['quote']:.2f}</b>{val_tg}</blockquote>"
+            )
+    col_al, col_bet = st.columns((2.2, 1))
+    with col_al:
+        html(
+            f"[[div class='alarm-box']]🚨 TOR-ALARM ({len(aktive_alarme)} {'SPIEL' if len(aktive_alarme) == 1 else 'SPIELE'}) • JETZT HANDELN![[/div]]"
+        )
+        for idx, g in enumerate(aktive_alarme):
+            html(
+                f"[[div class='alarm-card']][[div class='alarm-card-top']][[span]]#{idx+1} • {g['ln']}[[/span]][[span]]⏱️ {g['min']}. Minute ({g['th']}:{g['tg']})[[/span]][[/div]][[div class='alarm-card-match']]⚽ {g['heim']} vs. {g['gast']}[[/div]][[div class='alarm-card-tip']]🎯 Tipp: {g['markt']} Tore @ Quote {g['quote']:.2f}[[/div]][[div class='alarm-card-meta']][[span]]🔥 Gesamt: {g['druck']}/100 (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)})[[/span]][[span]]📈 Trend: {g['trend']:+}%[[/span]][[/div]][[/div]]"
+            )
+    with col_bet:
+        html(
+            f"[[div class='bet-box']][[b]]💰 EMPFOHLENER EINSATZ[[/b]][[br]][[span style='font-size:28px;color:#ffd54f;font-weight:bold;']]{wetteinsatz:.2f} €[[/span]][[br]][[small]]{risiko_pct:.1f}% von {bankroll:.2f} € Bankroll[[/small]][[/div]]"
+        )
+    if should_speak:
+        play_alarm(
+            f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {top_a['quote']:.2f}."
+        )
+    if st.button("🔊 Alarm-Ansage nochmal anhören"):
+        play_alarm(
+            f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {top_a['quote']:.2f}."
+        )
+else:
+    live_cnt = sum(1 for x in games if x["state"] == "in")
+    st.info(
+        f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
+    )
+
+st.subheader("🔥 Top-5 Live-Kandidaten (Vorschau)")
+top_rows = []
+for x in islice((g for g in games if g["state"] == "in"), 5):
+    top_rows.append(
+        {
+            "Liga": x["ln"],
+            "Spiel": f"{x['heim']} vs. {x['gast']}",
+            "Stand": f"{x['th']}:{x['tg']}",
+            "Min.": f"{x['min']}'",
+            "Druck": f"{x['druck']}/100",
+            "Druck H/G": f"🏠 {x.get('druck_heim', 0)} | ✈️ {x.get('druck_gast', 0)}",
+            "Trend": f"{x['trend']:+}%",
+            "Dominanz": x.get("dom_team", ""),
+            "Tipp": x["markt"],
+            "Quote": f"{x['quote']:.2f}",
+        }
+    )
+if top_rows:
+    st.dataframe(top_rows, use_container_width=True, hide_index=True)
+else:
+    st.caption("Aktuell keine Live-Spiele im Gange.")
 st.markdown("---")
 opts = [
     f"{'🔴 LIVE' if g['state']=='in' else ('✅ BEENDET' if g['state']=='post' else '⏳ GEPLANT')} | {g['ln']} | {g['heim']} {g['th']}:{g['tg']} {g['gast']} ({g['det']}) | Druck: {g['druck']}"
