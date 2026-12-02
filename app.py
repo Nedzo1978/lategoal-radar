@@ -734,7 +734,21 @@ with c2:
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
-    cols = (
+    view_cols = (
+        "Datum",
+        "Uhrzeit",
+        "Liga",
+        "Spiel",
+        "Stand",
+        "Min.",
+        "Druck",
+        "Druck H/G",
+        "Trend",
+        "Tipp",
+        "Quote",
+        "Ergebnis",
+    )
+    csv_cols = (
         "Datum",
         "Uhrzeit",
         "Profil",
@@ -750,7 +764,7 @@ if st.session_state["alarm_log"]:
         "Quote",
         "Ergebnis",
     )
-    log_view = [{k: r.get(k, "") for k in cols} for r in st.session_state["alarm_log"]]
+    log_view = [{k: r.get(k, "") for k in view_cols} for r in st.session_state["alarm_log"]]
     st.dataframe(log_view, use_container_width=True, hide_index=True)
 
     c_exp1, c_exp2, c_exp3 = st.columns((1.5, 1.5, 1))
