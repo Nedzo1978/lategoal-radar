@@ -610,7 +610,7 @@ if aktive_alarme:
             send_telegram(
                 f"<blockquote>🟨🟨🟨 <b>NEUER LIVE-ALARM</b> 🟨🟨🟨\n🏆 {g['ln']} • {g['min']}. Min.\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n🔥 Gesamt: <b>{g['druck']}/100</b> (🏠 <b>{g.get('druck_heim', 0)}</b> | ✈️ <b>{g.get('druck_gast', 0)}</b>) | 📈 Trend: <b>{g['trend']:+}%</b>\n🎯 Tipp: <b>{g['markt']} Tore</b> | Quote: <b>{g['quote']:.2f}</b>{val_tg}</blockquote>"
             )
-    col_al, col_bet = st.columns((2.2, 1))
+    col_al, col_bet = st.columns((3.0, 1))
     with col_al:
         html(
             f"[[div class='alarm-box']]🚨 TOR-ALARM ({len(aktive_alarme)} {'SPIEL' if len(aktive_alarme) == 1 else 'SPIELE'}) • JETZT HANDELN![[/div]]"
