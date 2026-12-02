@@ -559,10 +559,17 @@ for g in games:
 
 g_map = {str(x["id"]): x for x in games}
 for entry in st.session_state["alarm_log"]:
+    if not str(entry.get("Ergebnis", "")).startswith("⏳"):
+        continue
     eid_str = str(entry.get("eid", ""))
     ziel = entry.get("ziel_tore")
     g_cur = g_map.get(eid_str)
-    if g_cur and ziel is not None and (g_cur["th"] + g_cur["tg"]) >= int(ziel):
+    if not g_cur:
+        continue
+    cur_goals = g_cur["th"] + g_cur["tg"]
+    is_hz1 = str(entry.get("Tipp", "")).startswith("1. HZ")
+    if ziel is not None and cur_goals >= int(ziel):
+        entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
         hit_key = f"hit_{entry.get('key', eid_str)}"
         if hit_key not in st.session_state["goal_spoken"]:
             st.session_state["goal_spoken"].add(hit_key)
@@ -570,6 +577,10 @@ for entry in st.session_state["alarm_log"]:
                 f"Tooor! Treffer bei {g_cur['heim']} gegen {g_cur['gast']}! Neuer Spielstand {g_cur['th']} zu {g_cur['tg']}."
             )
             break
+    elif is_hz1 and (g_cur["det"] == "HT" or g_cur["min"] >= 46 or g_cur["state"] == "post"):
+        entry["Ergebnis"] = f"❌ Daneben (HZ {g_cur['th']}:{g_cur['tg']})"
+    elif not is_hz1 and g_cur["state"] == "post":
+        entry["Ergebnis"] = f"❌ Daneben ({g_cur['th']}:{g_cur['tg']})"
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
