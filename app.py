@@ -316,10 +316,16 @@ def load_espn():
     evs = []
     seen = set()
     date_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y%m%d")
-    leagues_to_scan = get_dynamic_leagues()
+    raw_lg = get_dynamic_leagues()
+    if isinstance(raw_lg, tuple) and raw_lg and isinstance(raw_lg[0], dict):
+        leagues_to_scan = list(raw_lg[0].items())
+    elif isinstance(raw_lg, dict):
+        leagues_to_scan = list(raw_lg.items())
+    else:
+        leagues_to_scan = [(x[0], x[1]) for x in raw_lg if isinstance(x, (list, tuple)) and len(x) >= 2]
 
     def fetch_league(item):
-        code, label = (item, leagues_to_scan[item]) if isinstance(leagues_to_scan, dict) else (item[0], item[1])
+        code, label = item[0], item[1]
         try:
             r = requests.get(
                 f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=6
