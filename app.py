@@ -468,7 +468,7 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
             "🛡️ Konservativ (Hohe Trefferquote)",
             "🎛️ Eigene Werte",
         )
-        saved_prof = cfg.get("profil", "⚡ Standard (Wochentags)")
+        saved_prof = cfg.get("profil", "⚡ Standard")
         prof_idx = profile_opts.index(saved_prof) if saved_prof in profile_opts else 1
         profil = st.selectbox("Strategie-Profil", profile_opts, index=prof_idx)
 
