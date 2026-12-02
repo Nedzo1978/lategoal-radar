@@ -317,12 +317,29 @@ def load_espn():
     seen = set()
     date_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y%m%d")
     raw_lg = get_dynamic_leagues()
+    leagues_to_scan = []
     if isinstance(raw_lg, tuple) and raw_lg and isinstance(raw_lg[0], dict):
         leagues_to_scan = list(raw_lg[0].items())
     elif isinstance(raw_lg, dict):
         leagues_to_scan = list(raw_lg.items())
-    else:
-        leagues_to_scan = [(x[0], x[1]) for x in raw_lg if isinstance(x, (list, tuple)) and len(x) >= 2]
+    elif isinstance(raw_lg, (list, tuple)):
+        for x in raw_lg:
+            if isinstance(x, str):
+                leagues_to_scan.append((x, x.upper()))
+            elif isinstance(x, (list, tuple)) and len(x) >= 2:
+                leagues_to_scan.append((x[0], x[1]))
+    if not leagues_to_scan:
+        leagues_to_scan = [
+            ("ger.1", "🇩🇪 Bundesliga"),
+            ("ger.2", "🇩🇪 2. Bundesliga"),
+            ("ger.dfb_pokal", "🇩🇪 DFB-Pokal"),
+            ("eng.1", "🇬🇧 Premier League"),
+            ("esp.1", "🇪🇸 La Liga"),
+            ("ita.1", "🇮🇹 Serie A"),
+            ("fra.1", "🇫🇷 Ligue 1"),
+            ("uefa.champions", "🇪🇺 Champions League"),
+            ("uefa.europa", "🇪🇺 Europa League"),
+        ]
 
     def fetch_league(item):
         code, label = item[0], item[1]
