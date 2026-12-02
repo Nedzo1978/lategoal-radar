@@ -348,7 +348,7 @@ def load_espn():
         code, label = item[0], item[1]
         try:
             r = requests.get(
-                f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=4
+                f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=8
             )
             if r.status_code != 200:
                 return ()
@@ -534,7 +534,7 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
     if new_cfg != st.session_state["saved_cfg"]:
         st.session_state["saved_cfg"] = new_cfg
         save_settings(new_cfg)
-games = load_espn()
+games = _g_list if "_g_list" in locals() and _g_list else load_espn()
 if not games:
     st.warning("Aktuell sind keine Spiele geladen. Bitte Seite neu laden.")
     st.stop()
