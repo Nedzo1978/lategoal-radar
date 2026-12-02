@@ -413,8 +413,13 @@ st.caption(
 st.info(get_api_status_line())
 
 if st.session_state["alarm_log"]:
-    if sync_completed_alarms(st.session_state["alarm_log"], load_espn()):
-        st.rerun()
+    try:
+        _g_list = load_espn()
+        _g_map = {str(x["id"]): x for x in _g_list}
+        if sync_completed_alarms(st.session_state["alarm_log"], _g_map):
+            st.rerun()
+    except TypeError:
+        pass
 
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=False):
     cfg = st.session_state["saved_cfg"]
