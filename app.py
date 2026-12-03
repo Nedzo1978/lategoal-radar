@@ -808,50 +808,42 @@ if st.session_state["alarm_log"]:
             "Quote",
             "Ergebnis",
         )
-        # ... der restliche Code bis zum CSV-Export bleibt einfach 4 Leerzeichen weiter eingerückt darunter stehen!
-    
-    csv_cols = (
-        "Datum",
-        "Uhrzeit",
-        "Profil",
-        "Liga",
-        "Spiel",
-        "Stand",
-        "Min.",
-        "Druck",
-        "Druck H/G",
-        "Trend",
-        "Dominanz",
-        "Tipp",
-        "Quote",
-        "Ergebnis",
-    )
-    log_view = [{k: r.get(k, "") for k in view_cols} for r in st.session_state["alarm_log"]]
-    st.dataframe(log_view, use_container_width=True, hide_index=True)
-
-    c_exp1, c_exp2, c_exp3 = st.columns((1.5, 1.5, 1))
-    with c_exp1:
-        csv_lines = [";".join(csv_cols)]
-        for r in st.session_state["alarm_log"]:
-            csv_lines.append(";".join(str(r.get(k, "")).replace(";", ",") for k in csv_cols))
-        st.download_button(
-            "📥 Verlauf als CSV-Tabelle herunterladen",
-            data="\n".join(csv_lines).encode("utf-8-sig"),
-            file_name=f"lategoal_verlauf_{datetime.now(ZoneInfo('Europe/Berlin')).strftime('%Y-%m-%d')}.csv",
-            mime="text/csv",
+        csv_cols = (
+            "Datum",
+            "Uhrzeit",
+            "Profil",
+            "Liga",
+            "Spiel",
+            "Stand",
+            "Min.",
+            "Druck",
+            "Druck H/G",
+            "Trend",
+            "Dominanz",
+            "Tipp",
+            "Quote",
+            "Ergebnis",
         )
-    with c_exp2:
-        if st.button("🔄 Live-Ergebnisse jetzt aktualisieren"):
-            sync_completed_alarms(st.session_state["alarm_log"], games)
-            st.rerun()
-    with c_exp3:
-        if st.button("🗑️ Verlaufs-Liste leeren"):
-            st.session_state["alarm_log"] = []
-            st.rerun()
+        log_view = [{k: r.get(k, "") for k in view_cols} for r in st.session_state["alarm_log"]]
+        st.dataframe(log_view, use_container_width=True, hide_index=True)
+
+        c_exp1, c_exp2 = st.columns([2, 1])
+        with c_exp1:
+            csv_lines = [";".join(csv_cols)]
+            for r in st.session_state["alarm_log"]:
+                csv_lines.append(";".join(str(r.get(k, "")).replace(";", ",") for k in csv_cols))
+            st.download_button(
+                "📥 Verlauf als CSV-Tabelle herunterladen",
+                data="\n".join(csv_lines).encode("utf-8-sig"),
+                file_name=f"lategoal_log_{datetime.now().strftime('%Y-%m-%d_%H-%M')}.csv",
+                mime="text/csv",
+            )
+        with c_exp2:
+            if st.button("🗑️ Logbuch leeren"):
+                st.session_state["alarm_log"] = []
+                st.rerun()
 else:
-    st.caption(
-        "Noch keine Alarme aufgezeichnet. Sobald ein Spiel das Alarm-Fenster erreicht, erscheint es hier automatisch im Protokoll."
-    )
+    st.caption("Noch keine Alarme aufgezeichnet. Sobald ein Live-Alarm ausgelöst wird, erscheint er hier automatisch.")
 with st.expander("🧪 Demo-Test: Sprachansage & neues Telegram-Design prüfen", expanded=True):
     dt1, dt2 = st.columns(2)
     with dt1:
