@@ -553,7 +553,7 @@ for g in games:
         and knapp_ok
         and quote_ok
         and g["druck"] >= min_druck
-        and g["trend"] >= 0
+        and g["trend"] > 0
     ):
         aktive_alarme.append(g)
 
