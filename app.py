@@ -854,12 +854,12 @@ with st.expander("🧪 Demo-Test: Sprachansage & neues Telegram-Design prüfen",
         if st.button("📲 Demo-Telegram senden"):
             send_telegram(
                 "🚨 <b>LATEGOAL LIVE-ALARM (DEMO)</b>\n"
-                "───────────────\n"
+                "🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n"
                 "🏆 🇩🇪 Bundesliga • <b>74. Min.</b>\n"
                 "⚽ <b>Bayern München 1 : 1 Borussia Dortmund</b>\n\n"
                 "🔥 Druck: <b>84/100</b> <i>(🏠 88 | ✈️ 42)</i>\n"
                 "📈 Trend: <b>+11%</b> • 🎯 Heim dominiert\n"
-                "───────────────\n"
+                "🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n"
                 "💡 Tipp: <b>Über 2.5 Tore</b> • Quote: <b>1.85</b>"
             )
             st.success("Demo-Alarm im neuen Design an Telegram gesendet!")
