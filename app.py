@@ -558,6 +558,7 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
             start_hz2 = st.slider(
                 "2. HZ Alarm ab Minute", 55, 78, int(cfg.get("start_hz2", 65))
             )
+            )
             stop_hz2 = st.slider(
                 "2. HZ Alarm bis Minute", 75, 88, int(cfg.get("stop_hz2", 82))
             )
