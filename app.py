@@ -100,7 +100,13 @@ def make_beep_wav():
                 frames += struct.pack("<h", val)
         wf.writeframes(bytes(frames))
     return buf.getvalue()
-
+def quote_sprachlich(q):
+    euro, cent = f"{float(q):.2f}".split(".")
+    if cent == "00":
+        return f"{int(euro)} Komma null null"
+    if cent.startswith("0"):
+        return f"{int(euro)} Komma null {int(cent)}"
+    return f"{int(euro)} Komma {int(cent)}"
 
 def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
     try:
