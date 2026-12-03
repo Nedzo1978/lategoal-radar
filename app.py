@@ -134,24 +134,7 @@ def play_alarm(text):
         fp = io.BytesIO()
         gTTS(text=text, lang="de").write_to_fp(fp)
         fp.seek(0)
-        b64 = base64.b64encode(fp.read()).decode()
-        st.html(
-            f"""
-            <script>
-            (function() {{
-                try {{
-                    if (window._lgAudio) {{
-                        window._lgAudio.pause();
-                        window._lgAudio.currentTime = 0;
-                    }}
-                    var a = new Audio("data:audio/mp3;base64,{b64}");
-                    window._lgAudio = a;
-                    a.play().catch(function(){{}});
-                }} catch(e) {{}}
-            }})();
-            </script>
-            """
-        )
+        st.audio(fp.getvalue(), format="audio/mp3", autoplay=True)
     except Exception:
         st.audio(make_beep_wav(), format="audio/wav", autoplay=True)
 
