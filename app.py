@@ -619,7 +619,32 @@ for g in games:
         and g["trend"] >= 0
     ):
         aktive_alarme.append(g)
+if "bereits_gesprochen_ids" not in st.session_state:
+    st.session_state["bereits_gesprochen_ids"] = {
+        f"{r.get('Spiel', '')}_{'hz1' if '1. HZ' in str(r.get('Tipp', '')) else 'hz2'}"
+        for r in st.session_state["alarm_log"]
+        if str(r.get("Ergebnis", "")).startswith("⏳")
+    }
 
+worker_ansagen = []
+for r in st.session_state["alarm_log"]:
+    if str(r.get("Ergebnis", "")).startswith("⏳"):
+        hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
+        sp_key = f"{r.get('Spiel', '')}_{hz_r}"
+        if sp_key and sp_key not in st.session_state["bereits_gesprochen_ids"]:
+            st.session_state["bereits_gesprochen_ids"].add(sp_key)
+            q_val = float(str(r.get("Quote", "1.80")).replace(",", "."))
+            worker_ansagen.append(
+                f"{str(r.get('Spiel', '')).replace(' vs. ', ' gegen ')}, {r.get('Tipp', '')} Tore, Quote {quote_sprachlich(q_val)}."
+            )
+
+if worker_ansagen:
+    txt_w = (
+        f"Achtung Tor-Alarm für {len(worker_ansagen)} Spiele! " + " ... ".join(worker_ansagen)
+        if len(worker_ansagen) > 1
+        else f"Achtung Tor-Alarm! {worker_ansagen[0]}"
+    )
+    play_alarm(txt_w)
 g_map = {str(x["id"]): x for x in games}
 for entry in st.session_state["alarm_log"]:
     if not str(entry.get("Ergebnis", "")).startswith("⏳"):
@@ -731,10 +756,9 @@ if aktive_alarme:
         )
     neue_ansagen = []
     for a_item in aktive_alarme:
-        a_key = f"{a_item['id']}_{a_item['th']}_{a_item['tg']}_{a_item['markt']}"
-        l_min = st.session_state["spoken_keys"].get(a_key, -99)
-        if (a_item["min"] - l_min) >= 5:
-            st.session_state["spoken_keys"][a_key] = a_item["min"]
+        sp_key = f"{a_item['heim']} vs. {a_item['gast']}_{'hz1' if a_item['min'] <= 45 else 'hz2'}"
+        if sp_key not in st.session_state["bereits_gesprochen_ids"]:
+            st.session_state["bereits_gesprochen_ids"].add(sp_key)
             q_s = quote_sprachlich(a_item["quote"])
             neue_ansagen.append(
                 f"{a_item['heim']} gegen {a_item['gast']}, {a_item['markt']} Tore, Quote {q_s}."
