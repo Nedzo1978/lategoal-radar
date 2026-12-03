@@ -368,7 +368,7 @@ def load_espn():
             ("fra.1", "🇫🇷 Ligue 1"),
             ("uefa.champions", "🇪🇺 Champions League"),
             ("uefa.europa", "🇪🇺 Europa League"),
-            ("esp.copa_del_rey", "🇪🇸 Copa del Rey"),
+            ("esp.copa_del_rey", "🇪🇸 Copa del Rey"),("uzb.1", "🇺🇿 Usbekistan Super League"),
         ]
     if not any(c == "all" for c, _ in leagues_to_scan):
         leagues_to_scan.append(("all", "🌍 Weltweit / Pokale"))
