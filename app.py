@@ -571,12 +571,12 @@ for entry in st.session_state["alarm_log"]:
     if ziel is not None and cur_goals >= int(ziel):
         entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
         send_telegram(
-            f"✅ <b>TOR-TREFFER!</b>\n"
-            f"───────────────\n"
+            f"🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩\n"
+            f"✅ <b>TREFFER — TOR GEFALLEN!</b>\n"
             f"🏆 {g_cur['ln']} • <b>{g_cur['min']}. Min.</b>\n"
             f"⚽ <b>{g_cur['heim']} {g_cur['th']} : {g_cur['tg']} {g_cur['gast']}</b>\n"
-            f"───────────────\n"
-            f"💡 Tipp: <b>{entry.get('Tipp', '')}</b> • Quote: <b>{entry.get('Quote', '')}</b>"
+            f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
+            f"🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩"
         )
         hit_key = f"hit_{entry.get('key', eid_str)}"
         if hit_key not in st.session_state["goal_spoken"]:
@@ -587,22 +587,22 @@ for entry in st.session_state["alarm_log"]:
     elif is_hz1 and (g_cur["det"] == "HT" or g_cur["min"] >= 46 or g_cur["state"] == "post"):
         entry["Ergebnis"] = f"❌ Daneben (HZ {g_cur['th']}:{g_cur['tg']})"
         send_telegram(
-            f"❌ <b>KEIN TOR (1. HZ)</b>\n"
-            f"───────────────\n"
+            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥\n"
+            f"❌ <b>VERLOREN — KEIN TOR (1. HZ)</b>\n"
             f"🏆 {g_cur['ln']} • Halbzeit\n"
             f"⚽ <b>{g_cur['heim']} {g_cur['th']} : {g_cur['tg']} {g_cur['gast']}</b>\n"
-            f"───────────────\n"
-            f"💡 Tipp: <b>{entry.get('Tipp', '')}</b> • Quote: <b>{entry.get('Quote', '')}</b>"
+            f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
+            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥"
         )
     elif not is_hz1 and g_cur["state"] == "post":
         entry["Ergebnis"] = f"❌ Daneben ({g_cur['th']}:{g_cur['tg']})"
         send_telegram(
-            f"❌ <b>KEIN TOR (ABPFIFF)</b>\n"
-            f"───────────────\n"
+            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥\n"
+            f"❌ <b>VERLOREN — KEIN TOR (ABPFIFF)</b>\n"
             f"🏆 {g_cur['ln']} • Endstand\n"
             f"⚽ <b>{g_cur['heim']} {g_cur['th']} : {g_cur['tg']} {g_cur['gast']}</b>\n"
-            f"───────────────\n"
-            f"💡 Tipp: <b>{entry.get('Tipp', '')}</b> • Quote: <b>{entry.get('Quote', '')}</b>"
+            f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
+            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥"
         )
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
