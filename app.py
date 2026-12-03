@@ -538,6 +538,9 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
             min_druck = st.slider(
                 "Mindest-Druck für Alarm", 50, 95, int(cfg.get("min_druck", 70))
             )
+            min_dom_diff = st.sidebar.slider(
+               "Min. Druck-Unterschied H/G (0 = aus)", 0, 50, 15, step=5
+            )
             min_quote = st.slider(
                 "Mindestquote", 1.20, 2.50, float(cfg.get("min_quote", 1.60)), 0.05
             )
@@ -611,6 +614,7 @@ for g in games:
     )
     knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
     quote_ok = min_quote <= g["quote"] <= max_quote
+    dom_ok = abs(g["h_druck"] - g["g_druck"]) >= min_dom_diff
     if (
         im_fenster
         and knapp_ok
