@@ -792,20 +792,23 @@ if st.session_state["alarm_log"]:
     m3.metric("❌ Verloren", losses)
     m4.metric("⏳ Offen", open_cnt)
     m5.metric("🎯 Trefferquote", f"{win_rate:.1f} %")
-    view_cols = (
-        "Datum",
-        "Uhrzeit",
-        "Liga",
-        "Spiel",
-        "Stand",
-        "Min.",
-        "Druck",
-        "Druck H/G",
-        "Trend",
-        "Tipp",
-        "Quote",
-        "Ergebnis",
-    )
+
+    with st.expander("📂 Verlaufstabelle & CSV-Export anzeigen", expanded=False):
+        view_cols = (
+            "Datum",
+            "Uhrzeit",
+            "Liga",
+            "Spiel",
+            "Stand",
+            "Min.",
+            "Druck",
+            "Druck H/G",
+            "Trend",
+            "Tipp",
+            "Quote",
+            "Ergebnis",
+        )
+        # ... der restliche Code bis zum CSV-Export bleibt einfach 4 Leerzeichen weiter eingerückt darunter stehen!
     
     csv_cols = (
         "Datum",
