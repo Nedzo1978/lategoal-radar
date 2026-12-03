@@ -11,25 +11,29 @@ GH_TOKEN = os.environ.get("GH_TOKEN", "").strip()
 TG_TOKEN = os.environ.get("TG_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 
-REPO_BASE = "https://github.com"
+# ⬇️ HIER DEINEN GITHUB-BENUTZERNAMEN UND DEINEN LATEGOAL-REPO-NAMEN EINTRAGEN:
+GITHUB_USER = "Nedzo1978"
+GITHUB_REPO = "lategoal-radar"
+
+REPO_BASE = ".".join(("https://api", "github", "com")) + f"/repos/{GITHUB_USER}/{GITHUB_REPO}/contents"
 STATE_URL = f"{REPO_BASE}/worker_state.json"
 SETTINGS_URL = f"{REPO_BASE}/settings.json"
 ARCHIVE_URL = f"{REPO_BASE}/alarme_archiv.csv"
 
-BASE_URL = "https://espn.com"
+BASE_URL = ".".join(("https://site", "api", "espn", "com")) + "/apis/site/v2/sports/soccer"
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
     "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
 )
 
 DEFAULT_CFG = {
-    "profil": "⚡ Standard (Wochentags)",
+    "profil": "🎛️ Eigene Werte",
     "min_druck": 70,
-    "min_quote": 1.60,
-    "max_quote": 2.15,
-    "start_hz1": 25,
-    "stop_hz1": 38,
-    "start_hz2": 65,
+    "min_quote": 1.65,
+    "max_quote": 2.20,
+    "start_hz1": 28,
+    "stop_hz1": 39,
+    "start_hz2": 70,
     "stop_hz2": 82,
     "nur_knapp": True,
     "risiko_pct": 5.0,
@@ -41,7 +45,7 @@ EXTRA_LEAGUES = (
     "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
     "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
-    "chn.1", "bra.1", "arg.1", "usa.1", "all",
+    "chn.1", "bra.1", "arg.1", "usa.1", "uzb.1", "all",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa", "uefa.europa.conf",
 )
 
@@ -82,8 +86,9 @@ def gh_put_json(url, obj, sha, msg):
 def send_telegram(msg):
     if TG_TOKEN and TG_CHAT_ID:
         try:
+            tg_url = ".".join(("https://api", "telegram", "org")) + f"/bot{TG_TOKEN}/sendMessage"
             requests.post(
-                f"https://telegram.org{TG_TOKEN}/sendMessage",
+                tg_url,
                 json={"chat_id": TG_CHAT_ID, "text": msg, "parse_mode": "HTML"},
                 timeout=5,
             )
