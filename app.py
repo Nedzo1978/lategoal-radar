@@ -28,6 +28,7 @@ st_autorefresh(interval=45000, key="datarefresh")
 DEFAULT_CFG = {
     "profil": "⚡ Standard",
     "min_druck": 70,
+    "min_dom_diff": 15,
     "min_quote": 1.60,
     "max_quote": 2.15,
     "start_hz1": 25,
@@ -532,6 +533,7 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
         ) = get_preset_values(profil)
         if profil == "🤖 Automatik (Wochentag / Wochenende)":
             st.info(f"📅 Heute aktiv: **{get_auto_profil()}**")
+        min_dom_diff = int(cfg.get("min_dom_diff", 15))
     else:
         c1, c2, c3 = st.columns(3)
         with c1:
