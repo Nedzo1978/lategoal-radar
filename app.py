@@ -737,7 +737,7 @@ if aktive_alarme:
 
     q_txt = quote_sprachlich(top_a["quote"])
     ansage_txt = f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {q_txt}."
-    if neue_ansagen:
+    if neue_ansagen and st.session_state.get("audio_aktiv", True):
         gesamt_txt = (
             f"Achtung Tor-Alarm für {len(neue_ansagen)} Spiele! " + " ... ".join(neue_ansagen)
             if len(neue_ansagen) > 1
