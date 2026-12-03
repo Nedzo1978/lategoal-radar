@@ -642,8 +642,15 @@ if aktive_alarme:
             )
             val_tg = check_alarm_value(g)
             send_telegram(
-                f"<blockquote>🟨🟨🟨 <b>NEUER LIVE-ALARM</b> 🟨🟨🟨\n🏆 {g['ln']} • {g['min']}. Min.\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n🔥 Gesamt: <b>{g['druck']}/100</b> (🏠 <b>{g.get('druck_heim', 0)}</b> | ✈️ <b>{g.get('druck_gast', 0)}</b>) | 📈 Trend: <b>{g['trend']:+}%</b>\n🎯 Tipp: <b>{g['markt']} Tore</b> | Quote: <b>{g['quote']:.2f}</b>{val_tg}</blockquote>"
-            )
+            f"🚨 <b>LATEGOAL LIVE-ALARM</b>\n"
+            f"───────────────\n"
+            f"🏆 {g['ln']} • <b>{g['min']}. Min.</b>\n"
+            f"⚽ <b>{g['heim']} {g['th']} : {g['tg']} {g['gast']}</b>\n\n"
+            f"🔥 Druck: <b>{g['druck']}/100</b> <i>(🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)})</i>\n"
+            f"📈 Trend: <b>{g['trend']:+}%</b> • 🎯 {g.get('dom_team', '')}\n"
+            f"───────────────\n"
+            f"💡 Tipp: <b>{g['markt']} Tore</b> • Quote: <b>{g['quote']:.2f}</b>"
+        )
     col_al, col_bet = st.columns((3.0, 1))
     with col_al:
         html(
