@@ -853,7 +853,7 @@ with st.expander("🧪 Demo-Test: Sprachansage & neues Telegram-Design prüfen",
     dt1, dt2 = st.columns(2)
     with dt1:
         if st.button("🔊 Demo-Sprachansage abspielen"):
-            play_alarm("Demo-Alarm! Bayern München gegen Dortmund. Über 2,5 Tore. Quote 1,85.")
+            play_alarm(f"Demo-Alarm! Bayern München gegen Dortmund. Über zwei Komma fünf Tore. Quote {quote_sprachlich(1.85)}.")
     with dt2:
         if st.button("📲 Demo-Telegram senden"):
             send_telegram(
