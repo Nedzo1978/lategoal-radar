@@ -586,20 +586,25 @@ if not games:
     st.warning("Aktuell sind keine Spiele geladen. Bitte Seite neu laden.")
     st.stop()
 
-bereits_alarmiert_hz = {
-    f"{r.get('_id', '')}_{'hz1' if '1. HZ' in str(r.get('Tipp', '')) else 'hz2'}"
-    for r in st.session_state["alarm_log"]
-    if r.get("_id")
-}
+bereits_alarmiert_hz = set()
+for r in st.session_state["alarm_log"]:
+    hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
+    if r.get("_id"):
+        bereits_alarmiert_hz.add(f"{r['_id']}_{hz_r}")
+    if r.get("Spiel"):
+        bereits_alarmiert_hz.add(f"{r['Spiel']}_{hz_r}")
 
 aktive_alarme = []
 for g in games:
     if g["state"] != "in":
         continue
     hz_tag = "hz1" if g["min"] <= 45 else "hz2"
-    if f"{g['id']}_{hz_tag}" in bereits_alarmiert_hz:
+    spiel_name = f"{g['heim']} vs. {g['gast']}"
+    if f"{g['id']}_{hz_tag}" in bereits_alarmiert_hz or f"{spiel_name}_{hz_tag}" in bereits_alarmiert_hz:
         continue
     if (g["th"] + g["tg"]) >= 4:
+        continue
+    if any(u in spiel_name for u in ("U17", "U18", "U19", "U20", "U21", "U23")):
         continue
     im_fenster = (start_hz1 <= g["min"] <= stop_hz1) or (
         start_hz2 <= g["min"] <= stop_hz2
