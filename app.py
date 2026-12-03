@@ -108,14 +108,54 @@ def quote_sprachlich(q):
         return f"{int(euro)} Komma null {int(cent)}"
     return f"{int(euro)} Komma {int(cent)}"
 
-def play_alarm(txt="Achtung Tor-Alarm! Ein Spiel hat alle Kriterien erreicht."):
+def _zahl_de(n):
+    einer = ("null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun",
+             "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn")
+    zehner = ("", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig")
+    if n < 20:
+        return einer[n]
+    z, e = divmod(n, 10)
+    if e == 0:
+        return zehner[z]
+    prefix = "ein" if e == 1 else einer[e]
+    return f"{prefix}und{zehner[z]}"
+
+def quote_sprachlich(q):
+    euro, cent = f"{float(q):.2f}".split(".")
+    e_txt = _zahl_de(int(euro))
+    if cent == "00":
+        return f"{e_txt} Komma null null"
+    if cent.startswith("0"):
+        return f"{e_txt} Komma null {_zahl_de(int(cent))}"
+    return f"{e_txt} Komma {_zahl_de(int(cent))}"
+
+def play_alarm(text):
     try:
-        tts = gTTS(text=txt, lang="de")
-        mp3_buf = io.BytesIO()
-        tts.write_to_fp(mp3_buf)
-        st.audio(mp3_buf.getvalue(), format="audio/mp3", autoplay=True)
+        fp = io.BytesIO()
+        gTTS(text=text, lang="de").write_to_fp(fp)
+        fp.seek(0)
+        b64 = base64.b64encode(fp.read()).decode()
+        components.html(
+            f"""
+            <script>
+            (function() {{
+                try {{
+                    if (window.parent._lgAudio) {{
+                        window.parent._lgAudio.pause();
+                        window.parent._lgAudio.currentTime = 0;
+                    }}
+                    var a = new Audio("data:audio/mp3;base64,{b64}");
+                    window.parent._lgAudio = a;
+                    a.play().catch(function(){{}});
+                }} catch(e) {{}}
+            }})();
+            </script>
+            """,
+            height=0,
+        )
     except Exception:
         st.audio(make_beep_wav(), format="audio/wav", autoplay=True)
+
 html("""[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }
 .stApp { background-color: #0b0719; color: #fff; }
 [data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }
@@ -672,10 +712,26 @@ if aktive_alarme:
         html(
             f"[[div class='bet-box']][[b]]💰 EMPFOHLENER EINSATZ[[/b]][[br]][[span style='font-size:28px;color:#ffd54f;font-weight:bold;']]{wetteinsatz:.2f} €[[/span]][[br]][[small]]{risiko_pct:.1f}% von {bankroll:.2f} € Bankroll[[/small]][[/div]]"
         )
+    neue_ansagen = []
+    for a_item in aktive_alarme:
+        a_key = f"{a_item['id']}_{a_item['th']}_{a_item['tg']}_{a_item['markt']}"
+        l_min = st.session_state["spoken_keys"].get(a_key, -99)
+        if (a_item["min"] - l_min) >= 5:
+            st.session_state["spoken_keys"][a_key] = a_item["min"]
+            q_s = quote_sprachlich(a_item["quote"])
+            neue_ansagen.append(
+                f"{a_item['heim']} gegen {a_item['gast']}, {a_item['markt']} Tore, Quote {q_s}."
+            )
+
     q_txt = quote_sprachlich(top_a["quote"])
     ansage_txt = f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {q_txt}."
-    if should_speak:
-        play_alarm(ansage_txt)
+    if neue_ansagen:
+        gesamt_txt = (
+            f"Achtung Tor-Alarm für {len(neue_ansagen)} Spiele! " + " ... ".join(neue_ansagen)
+            if len(neue_ansagen) > 1
+            else f"Achtung Tor-Alarm! {neue_ansagen[0]}"
+        )
+        play_alarm(gesamt_txt)
     if st.button("🔊 Alarm-Ansage nochmal anhören"):
         play_alarm(ansage_txt)
 else:
