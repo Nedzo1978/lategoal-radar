@@ -672,14 +672,12 @@ if aktive_alarme:
         html(
             f"[[div class='bet-box']][[b]]💰 EMPFOHLENER EINSATZ[[/b]][[br]][[span style='font-size:28px;color:#ffd54f;font-weight:bold;']]{wetteinsatz:.2f} €[[/span]][[br]][[small]]{risiko_pct:.1f}% von {bankroll:.2f} € Bankroll[[/small]][[/div]]"
         )
+    q_txt = quote_sprachlich(top_a["quote"])
+    ansage_txt = f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {q_txt}."
     if should_speak:
-        play_alarm(
-            f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {top_a['quote']:.2f}."
-        )
+        play_alarm(ansage_txt)
     if st.button("🔊 Alarm-Ansage nochmal anhören"):
-        play_alarm(
-            f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {top_a['quote']:.2f}."
-        )
+        play_alarm(ansage_txt)
 else:
     live_cnt = sum(1 for x in games if x["state"] == "in")
     st.info(
