@@ -642,14 +642,14 @@ if aktive_alarme:
             )
             val_tg = check_alarm_value(g)
             send_telegram(
-            f"🚨 <b>LATEGOAL LIVE-ALARM</b>\n"
             f"🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n"
+            f"🚨 <b>LATEGOAL LIVE-ALARM</b>\n"
             f"🏆 {g['ln']} • <b>{g['min']}. Min.</b>\n"
             f"⚽ <b>{g['heim']} {g['th']} : {g['tg']} {g['gast']}</b>\n\n"
             f"🔥 Druck: <b>{g['druck']}/100</b> <i>(🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)})</i>\n"
             f"📈 Trend: <b>{g['trend']:+}%</b> • 🎯 {g.get('dom_team', '')}\n"
-            f"🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n"
-            f"💡 Tipp: <b>{g['markt']} Tore</b> • Quote: <b>{g['quote']:.2f}</b>"
+            f"<code>Tipp: {g['markt']} Tore | Quote: {g['quote']:.2f}</code>\n"
+            f"🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨"
         )
     col_al, col_bet = st.columns((3.0, 1))
     with col_al:
