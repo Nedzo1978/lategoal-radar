@@ -619,6 +619,7 @@ for g in games:
         im_fenster
         and knapp_ok
         and quote_ok
+        and dom_ok
         and g["druck"] >= min_druck
         and g["trend"] >= 0
     ):
