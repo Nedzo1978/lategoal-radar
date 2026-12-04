@@ -72,6 +72,8 @@ def _gh_put(filename, text_content, sha, message):
         return False
 
 def _parse_csv_lines(raw):
+    import re
+
     rows = []
     if not raw:
         return rows
@@ -88,17 +90,41 @@ def _parse_csv_lines(raw):
         parts = [p.strip() for p in line.split(sep)]
         if i == 0 and parts[0] == "Datum":
             continue
-        if len(parts) >= 14:
-            row = dict(zip(CSV_COLS, parts[:14]))
-        elif len(parts) == 13:
-            row = dict(zip(OLD_COLS_13, parts))
-            row["Druck H/G"] = ""
-        elif len(parts) >= 10:
-            row = dict(zip(OLD_COLS_13[:len(parts)], parts))
-            row.setdefault("Druck H/G", "")
-        else:
+        if len(parts) < 11:
             continue
-        row["key"] = f"arch_{i}_{row.get('Datum', '')}_{row.get('Uhrzeit', '')}_{row.get('Spiel', '')}"
+
+        row = {
+            "Datum": parts[0] if len(parts) > 0 else "",
+            "Uhrzeit": parts[1] if len(parts) > 1 else "",
+            "Profil": parts[2] if len(parts) > 2 else "",
+            "Liga": parts[3] if len(parts) > 3 else "",
+            "Spiel": parts[4] if len(parts) > 4 else "",
+            "Stand": parts[5] if len(parts) > 5 else "",
+            "Min.": parts[6] if len(parts) > 6 else "",
+            "Druck": parts[7] if len(parts) > 7 else "",
+            "Druck H/G": "",
+            "Trend": "",
+            "Dominanz": "",
+            "Tipp": "",
+            "Quote": "",
+            "Ergebnis": "",
+        }
+
+        for p in parts[8:]:
+            if p.startswith(("✅", "❌", "⏳")):
+                row["Ergebnis"] = p
+            elif "Über" in p or "1. HZ" in p:
+                row["Tipp"] = p
+            elif p.startswith(("🔥", "⚔️")) or "%" in p and ("(" in p or ":" in p):
+                row["Dominanz"] = p
+            elif re.fullmatch(r"[+-]?\d+\s*%", p):
+                row["Trend"] = p
+            elif re.fullmatch(r"\d+\s*:\s*\d+", p):
+                row["Druck H/G"] = p
+            elif re.fullmatch(r"\d+\.\d{2}", p):
+                row["Quote"] = p
+
+        row["key"] = f"arch_{i}_{row['Datum']}_{row['Uhrzeit']}_{row['Spiel']}"
         rows.append(row)
     return rows
 
