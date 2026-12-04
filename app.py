@@ -707,9 +707,11 @@ neu_fuer_gh = [
     if not str(e.get("Ergebnis", "")).startswith("⏳")
     and e.get("key") not in st.session_state["saved_to_gh"]
 ]
-if neu_fuer_gh and GH_TOKEN:
+gh_tok = st.secrets.get("GH_TOKEN", st.secrets.get("GITHUB_TOKEN", ""))
+if neu_fuer_gh and gh_tok:
     try:
-        gh_hdr = {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}
+        gh_hdr = {"Authorization": f"Bearer {gh_tok}", "Accept": "application/vnd.github+json"}
+
         arch_url = ".".join(("https://api", "github", "com")) + "/repos/Nedzo1978/lategoal-radar/contents/alarme_archiv.csv"
         r_arch = requests.get(arch_url, headers=gh_hdr, timeout=8)
         if r_arch.status_code == 200:
