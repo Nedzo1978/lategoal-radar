@@ -729,7 +729,8 @@ if neu_fuer_gh and GH_TOKEN:
             pl["sha"] = sha_csv
         requests.put(arch_url, headers=gh_hdr, json=pl, timeout=10)
     except Exception:
-        pass       
+        pass
+       
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
