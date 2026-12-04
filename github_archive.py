@@ -6,10 +6,11 @@ import streamlit as st
 
 GITHUB_USER = "Nedzo1978"
 GITHUB_REPO = "lategoal-radar"
-REPO_BASE = f"https://github.com{GITHUB_USER}/{GITHUB_REPO}/contents"
+REPO_BASE = ".".join(("https://api", "github", "com")) + f"/repos/{GITHUB_USER}/{GITHUB_REPO}/contents"
 
 ARCHIVE_FILE = "alarme_archiv.csv"
 SETTINGS_FILE = "settings.json"
+BANKROLL_FILE = "bankroll.json"
 
 OLD_COLS_13 = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
@@ -71,11 +72,10 @@ def _gh_put(filename, text_content, sha, message):
         return False
 
 
-def load_archive_rows():
-    raw, _ = _gh_get(ARCHIVE_FILE)
-    if not raw:
-        return []
+def _parse_csv_lines(raw):
     rows = []
+    if not raw:
+        return rows
     for i, line in enumerate(raw.splitlines()):
         line = line.strip()
         if not line:
@@ -93,22 +93,66 @@ def load_archive_rows():
             continue
         row["key"] = f"arch_{i}_{row.get('Datum', '')}_{row.get('Uhrzeit', '')}_{row.get('Spiel', '')}"
         rows.append(row)
-    rows.reverse()
     return rows
 
 
-def append_archive_rows(new_rows):
-    if not new_rows:
+def load_archive_rows():
+    raw, _ = _gh_get(ARCHIVE_FILE)
+    rows = _parse_csv_lines(raw)
+    rows.reverse()
+    return rows
+def sync_completed_alarms(alarm_log):
+    if not alarm_log:
         return False
     raw, sha = _gh_get(ARCHIVE_FILE)
+    existing = _parse_csv_lines(raw)
+    existing_sigs = {
+        (r.get("Datum", ""), r.get("Uhrzeit", ""), r.get("Spiel", ""), r.get("Tipp", ""))
+        for r in existing
+    }
+    to_add = []
+    for item in alarm_log:
+        erg = str(item.get("Ergebnis", ""))
+        if not (erg.startswith("✅") or erg.startswith("❌")):
+            continue
+        sig = (
+            str(item.get("Datum", "")).strip(),
+            str(item.get("Uhrzeit", "")).strip(),
+            str(item.get("Spiel", "")).strip(),
+            str(item.get("Tipp", "")).strip(),
+        )
+        if sig not in existing_sigs:
+            existing_sigs.add(sig)
+            to_add.append(item)
+    if not to_add:
+        return False
     if raw:
         lines = [raw if raw.endswith("\n") else raw + "\n"]
     else:
         lines = [",".join(CSV_COLS) + "\n"]
-    for item in new_rows:
+    for item in to_add:
         vals = [str(item.get(c, "")).replace(",", " ").replace(";", " ") for c in CSV_COLS]
         lines.append(",".join(vals) + "\n")
-    return _gh_put(ARCHIVE_FILE, "".join(lines), sha, f"App-Archiv: +{len(new_rows)} Alarme")
+    return _gh_put(ARCHIVE_FILE, "".join(lines), sha, f"App-Archiv: +{len(to_add)} Alarme")
+
+
+def load_bankroll(default_val=100.0):
+    raw, _ = _gh_get(BANKROLL_FILE)
+    if not raw:
+        return float(default_val)
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            return float(data.get("bankroll", default_val))
+        return float(data)
+    except Exception:
+        return float(default_val)
+
+
+def save_bankroll(val):
+    _, sha = _gh_get(BANKROLL_FILE)
+    payload = json.dumps({"bankroll": round(float(val), 2)}, ensure_ascii=False, indent=2)
+    return _gh_put(BANKROLL_FILE, payload, sha, "Bankroll Update")
 
 
 def load_settings(defaults):
