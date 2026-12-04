@@ -165,14 +165,30 @@ def sync_completed_alarms(alarm_log):
     existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
     header_line = ",".join(CSV_COLS)
 
-    # Bestehende Zeilen nach eindeutigem Schlüssel (Datum|Uhrzeit|Spiel|Tipp) indizieren
-    records_by_id = {}
+# Bestehende Zeilen anhand ihrer tatsächlichen CSV-Kopfzeile einlesen
+records_by_id = {}
+
+if existing_lines:
+    old_header = [h.strip() for h in existing_lines[0].split(",")]
+
     for ln in existing_lines[1:]:
         vals = [v.strip() for v in ln.split(",")]
-        if len(vals) < len(CSV_COLS):
-            vals += [""] * (len(CSV_COLS) - len(vals))
-        row_dict = dict(zip(CSV_COLS, vals[:len(CSV_COLS)]))
-        uid = f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|{row_dict['Spiel']}|{row_dict['Tipp']}"
+
+        if len(vals) < len(old_header):
+            vals += [""] * (len(old_header) - len(vals))
+
+        old_dict = dict(zip(old_header, vals))
+
+        row_dict = {
+            c: old_dict.get(c, "")
+            for c in CSV_COLS
+        }
+
+        uid = (
+            f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|"
+            f"{row_dict['Spiel']}|{row_dict['Tipp']}"
+        )
+
         records_by_id[uid] = row_dict
 
     changed = False
