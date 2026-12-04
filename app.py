@@ -131,6 +131,7 @@ def quote_sprachlich(q):
     return f"{e_txt} Komma {_zahl_de(int(cent))}"
 
 def play_alarm(text):
+    import base64
     b64_audio = ""
     mime = "audio/mp3"
     try:
