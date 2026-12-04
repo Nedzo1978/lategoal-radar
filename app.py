@@ -616,7 +616,7 @@ for g in games:
     )
     knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
     quote_ok = min_quote <= g["quote"] <= max_quote
-    dom_ok = abs(g.get("h_druck", g.get("druck_h", 0)) - g.get("g_druck", g.get("druck_g", 0))) >= min_dom_diff
+    dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= min_dom_diff
     if (
         im_fenster
         and knapp_ok
@@ -699,6 +699,37 @@ for entry in st.session_state["alarm_log"]:
             f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
             f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥"
         )
+ if "saved_to_gh" not in st.session_state:
+    st.session_state["saved_to_gh"] = set()
+
+neu_fuer_gh = [
+    e for e in st.session_state["alarm_log"]
+    if not str(e.get("Ergebnis", "")).startswith("⏳")
+    and e.get("key") not in st.session_state["saved_to_gh"]
+]
+if neu_fuer_gh and GH_TOKEN:
+    try:
+        gh_hdr = {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}
+        arch_url = ".".join(("https://api", "github", "com")) + "/repos/Nedzo1978/lategoal-radar/contents/alarme_archiv.csv"
+        r_arch = requests.get(arch_url, headers=gh_hdr, timeout=8)
+        if r_arch.status_code == 200:
+            d_arch = r_arch.json()
+            raw_csv = base64.b64decode(d_arch["content"]).decode("utf-8-sig")
+            sha_csv = d_arch.get("sha")
+        else:
+            raw_csv, sha_csv = "Datum,Uhrzeit,Profil,Liga,Spiel,Stand,Min.,Druck,Druck H/G,Trend,Dominanz,Tipp,Quote,Ergebnis\n", None
+        cols = ("Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand", "Min.", "Druck", "Druck H/G", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis")
+        add_lines = [raw_csv if raw_csv.endswith("\n") else raw_csv + "\n"]
+        for item in neu_fuer_gh:
+            vals = [str(item.get(c, "")).replace(",", " ").replace(";", " ") for c in cols]
+            add_lines.append(",".join(vals) + "\n")
+            st.session_state["saved_to_gh"].add(item.get("key"))
+        pl = {"message": f"App-Archiv: +{len(neu_fuer_gh)} Alarme", "content": base64.b64encode("".join(add_lines).encode("utf-8")).decode("ascii")}
+        if sha_csv:
+            pl["sha"] = sha_csv
+        requests.put(arch_url, headers=gh_hdr, json=pl, timeout=10)
+    except Exception:
+        pass       
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
