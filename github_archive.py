@@ -126,28 +126,28 @@ def _read_github_csv(headers):
 
 
 def load_archive_rows():
-    headers = _gh_headers()
-    if not headers:
-        st.warning("⚠️ Kein GITHUB_TOKEN in Streamlit Secrets gefunden – Archiv kann nicht geladen werden.")
-        return []
-    raw, _ = _read_github_csv(headers)
+    raw, _ = _gh_get(ARCHIVE_FILE)
     if not raw:
         return []
-    lines = [ln.strip() for ln in raw.lstrip("\ufeff").splitlines() if ln.strip()]
-    if len(lines) <= 1:
-        return []
-    sep = "," if "," in lines[0] else ";"
-    hdr = [h.strip() for h in lines[0].split(sep)]
     rows = []
-    for ln in reversed(lines[1:]):
-        vals = [v.strip() for v in ln.split(sep)]
-        if len(vals) < len(hdr):
-            vals += [""] * (len(hdr) - len(vals))
-        item = dict(zip(hdr, vals[:len(hdr)]))
-        item["_key"] = f"arch_{item.get('Datum','')}_{item.get('Uhrzeit','')}_{item.get('Spiel','')}_{item.get('Tipp','')}"
-        item["_locked"] = ("Treffer" in item.get("Ergebnis", "") or "Daneben" in item.get("Ergebnis", ""))
-        item["_archived"] = True
-        rows.append(item)
+    for i, line in enumerate(raw.splitlines()):
+        line = line.strip()
+        if not line:
+            continue
+        sep = ";" if ";" in line and line.count(";") >= 11 else ","
+        parts = [p.strip() for p in line.split(sep)]
+        if i == 0 and parts[0] == "Datum":
+            continue
+        if len(parts) == 13:
+            row = dict(zip(OLD_COLS_13, parts))
+            row["Druck H/G"] = ""
+        elif len(parts) >= 14:
+            row = dict(zip(CSV_COLS, parts[:14]))
+        else:
+            continue
+        row["key"] = f"arch_{i}_{row.get('Datum','')}_{row.get('Uhrzeit','')}_{row.get('Spiel','')}"
+        rows.append(row)
+    rows.reverse()
     return rows
 
 
