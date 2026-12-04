@@ -141,7 +141,7 @@ def load_archive_rows():
         except Exception:
             pass
     rows = _parse_csv_lines(raw)
-    rows.reverse()
+    rows.sort(key=lambda r: (r.get("Datum", ""), r.get("Uhrzeit", "")), reverse=True)
     return rows
 
 def sync_completed_alarms(alarm_log):
