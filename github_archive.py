@@ -164,35 +164,35 @@ def sync_completed_alarms(alarm_log):
         return
 
     today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
-    clean_raw = raw.lstrip("\ufeff").replace(";", ",")
-    existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
-    header_line = ",".join(CSV_COLS)
+clean_raw = raw.lstrip("\ufeff").replace(";", ",")
+existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
+header_line = ",".join(CSV_COLS)
 
-    # Bestehende Zeilen anhand ihrer tatsächlichen CSV-Kopfzeile einlesen
-    records_by_id = {}
+# Bestehende Zeilen anhand ihrer tatsächlichen CSV-Kopfzeile einlesen
+records_by_id = {}
 
-    if existing_lines:
-        old_header = [h.strip() for h in existing_lines[0].split(",")]
+if existing_lines:
+    old_header = [h.strip() for h in existing_lines[0].split(",")]
 
-        for ln in existing_lines[1:]:
-            vals = [v.strip() for v in ln.split(",")]
+    for ln in existing_lines[1:]:
+        vals = [v.strip() for v in ln.split(",")]
 
-            if len(vals) < len(old_header):
-                vals += [""] * (len(old_header) - len(vals))
+        if len(vals) < len(old_header):
+            vals += [""] * (len(old_header) - len(vals))
 
-            old_dict = dict(zip(old_header, vals))
+        old_dict = dict(zip(old_header, vals))
 
-            row_dict = {
-                c: old_dict.get(c, "")
-                for c in CSV_COLS
-            }
+        row_dict = {
+            c: old_dict.get(c, "")
+            for c in CSV_COLS
+        }
 
-            uid = (
-                f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|"
-                f"{row_dict['Spiel']}|{row_dict['Tipp']}"
-            )
+        uid = (
+            f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|"
+            f"{row_dict['Spiel']}|{row_dict['Tipp']}"
+        )
 
-            records_by_id[uid] = row_dict
+        records_by_id[uid] = row_dict
 
     changed = False
 
