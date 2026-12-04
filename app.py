@@ -513,7 +513,7 @@ if st.session_state["alarm_log"]:
     try:
         _g_list = load_espn()
         _g_map = {str(x["id"]): x for x in _g_list}
-        if sync_completed_alarms(st.session_state["alarm_log"], _g_map):
+        if sync_completed_alarms(st.session_state["alarm_log"]):
             st.rerun()
     except TypeError:
         pass
