@@ -1,128 +1,74 @@
 import base64
-from datetime import datetime
 import json
-from zoneinfo import ZoneInfo
+import os
 import requests
 import streamlit as st
 
-API_URL = (
-    "https://"
-    + ".".join(("api", "github", "com"))
-    + "/repos/Nedzo1978/lategoal-radar/contents/alarme_archiv.csv"
-)
-BANKROLL_URL = (
-    "https://"
-    + ".".join(("api", "github", "com"))
-    + "/repos/Nedzo1978/lategoal-radar/contents/bankroll.json"
-)
-SETTINGS_URL = (
-    "https://"
-    + ".".join(("api", "github", "com"))
-    + "/repos/Nedzo1978/lategoal-radar/contents/settings.json"
-)
-CSV_COLS = (
+GITHUB_USER = "Nedzo1978"
+GITHUB_REPO = "lategoal-radar"
+REPO_BASE = f"https://github.com{GITHUB_USER}/{GITHUB_REPO}/contents"
+
+ARCHIVE_FILE = "alarme_archiv.csv"
+SETTINGS_FILE = "settings.json"
+
+OLD_COLS_13 = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
     "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
 )
 
+CSV_COLS = (
+    "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
+    "Min.", "Druck", "Druck H/G", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
+)
+
+
+def _get_token():
+    try:
+        tok = st.secrets.get("GH_TOKEN", "")
+        if tok:
+            return str(tok).strip()
+    except Exception:
+        pass
+    return os.environ.get("GH_TOKEN", "").strip()
+
 
 def _gh_headers():
-    try:
-        tok = st.secrets.get("GITHUB_TOKEN", "").strip()
-    except Exception:
-        tok = ""
+    tok = _get_token()
     if not tok:
         return None
-    return {
-        "Authorization": f"Bearer {tok}",
-        "Accept": "application/vnd.github+json",
-    }
+    return {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"}
 
 
-def load_bankroll(default=40.0):
-    headers = _gh_headers()
-    if not headers:
-        return default
+def _gh_get(filename):
+    hdr = _gh_headers()
+    if not hdr:
+        return None, None
     try:
-        r = requests.get(BANKROLL_URL, headers=headers, timeout=6)
-        if r.status_code == 200 and r.text.strip():
-            raw = base64.b64decode(r.json()["content"]).decode("utf-8")
-            return float(json.loads(raw).get("bankroll", default))
-    except Exception:
-        pass
-    return default
-
-
-def save_bankroll(val):
-    headers = _gh_headers()
-    if not headers:
-        return
-    try:
-        r = requests.get(BANKROLL_URL, headers=headers, timeout=6)
-        sha = r.json().get("sha") if r.status_code == 200 else None
-        payload = {
-            "message": f"Update Bankroll: {val:.2f} EUR",
-            "content": base64.b64encode(
-                json.dumps({"bankroll": float(val)}).encode("utf-8")
-            ).decode("ascii"),
-        }
-        if sha:
-            payload["sha"] = sha
-        requests.put(BANKROLL_URL, headers=headers, json=payload, timeout=6)
-    except Exception:
-        pass
-
-
-def load_settings(defaults):
-    headers = _gh_headers()
-    if not headers:
-        return dict(defaults)
-    try:
-        r = requests.get(SETTINGS_URL, headers=headers, timeout=6)
-        if r.status_code == 200 and r.text.strip():
-            raw = base64.b64decode(r.json()["content"]).decode("utf-8")
-            saved = json.loads(raw)
-            merged = dict(defaults)
-            merged.update(saved)
-            return merged
-    except Exception:
-        pass
-    return dict(defaults)
-
-
-def save_settings(cfg):
-    headers = _gh_headers()
-    if not headers:
-        return
-    try:
-        r = requests.get(SETTINGS_URL, headers=headers, timeout=6)
-        sha = r.json().get("sha") if r.status_code == 200 else None
-        payload = {
-            "message": "Update Radar-Settings",
-            "content": base64.b64encode(
-                json.dumps(cfg, ensure_ascii=False).encode("utf-8")
-            ).decode("ascii"),
-        }
-        if sha:
-            payload["sha"] = sha
-        requests.put(SETTINGS_URL, headers=headers, json=payload, timeout=6)
-    except Exception:
-        pass
-
-
-def _read_github_csv(headers):
-    try:
-        r = requests.get(API_URL, headers=headers, timeout=8)
-        if r.status_code == 200 and r.text.strip():
+        r = requests.get(f"{REPO_BASE}/{filename}", headers=hdr, timeout=8)
+        if r.status_code == 200:
             data = r.json()
             raw = base64.b64decode(data["content"]).decode("utf-8-sig")
             return raw, data.get("sha")
-        if r.status_code == 404:
-            return ",".join(CSV_COLS) + "\n", None
-        st.warning(f"GitHub-Lesen ({r.status_code}): {r.text[:160]}")
-    except Exception as e:
-        st.warning(f"GitHub-Verbindung: {e}")
+    except Exception:
+        pass
     return None, None
+
+
+def _gh_put(filename, text_content, sha, message):
+    hdr = _gh_headers()
+    if not hdr:
+        return False
+    payload = {
+        "message": message,
+        "content": base64.b64encode(text_content.encode("utf-8")).decode("ascii"),
+    }
+    if sha:
+        payload["sha"] = sha
+    try:
+        r = requests.put(f"{REPO_BASE}/{filename}", headers=hdr, json=payload, timeout=10)
+        return r.status_code in (200, 201)
+    except Exception:
+        return False
 
 
 def load_archive_rows():
@@ -145,65 +91,39 @@ def load_archive_rows():
             row = dict(zip(CSV_COLS, parts[:14]))
         else:
             continue
-        row["key"] = f"arch_{i}_{row.get('Datum','')}_{row.get('Uhrzeit','')}_{row.get('Spiel','')}"
+        row["key"] = f"arch_{i}_{row.get('Datum', '')}_{row.get('Uhrzeit', '')}_{row.get('Spiel', '')}"
         rows.append(row)
     rows.reverse()
     return rows
 
 
-def sync_completed_alarms(alarm_log):
-    headers = _gh_headers()
-    if not headers or not alarm_log:
-        return
-    raw, sha = _read_github_csv(headers)
-    if raw is None:
-        return
+def append_archive_rows(new_rows):
+    if not new_rows:
+        return False
+    raw, sha = _gh_get(ARCHIVE_FILE)
+    if raw:
+        lines = [raw if raw.endswith("\n") else raw + "\n"]
+    else:
+        lines = [",".join(CSV_COLS) + "\n"]
+    for item in new_rows:
+        vals = [str(item.get(c, "")).replace(",", " ").replace(";", " ") for c in CSV_COLS]
+        lines.append(",".join(vals) + "\n")
+    return _gh_put(ARCHIVE_FILE, "".join(lines), sha, f"App-Archiv: +{len(new_rows)} Alarme")
 
-    today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
-    clean_raw = raw.lstrip("\ufeff").replace(";", ",")
-    existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
-    header_line = ",".join(CSV_COLS)
 
-    # Bestehende Zeilen nach eindeutigem Schlüssel (Datum|Uhrzeit|Spiel|Tipp) indizieren
-    records_by_id = {}
-    for ln in existing_lines[1:]:
-        vals = [v.strip() for v in ln.split(",")]
-        if len(vals) < len(CSV_COLS):
-            vals += [""] * (len(CSV_COLS) - len(vals))
-        row_dict = dict(zip(CSV_COLS, vals[:len(CSV_COLS)]))
-        uid = f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|{row_dict['Spiel']}|{row_dict['Tipp']}"
-        records_by_id[uid] = row_dict
-
-    changed = False
-    for r in alarm_log:
-        r.setdefault("Datum", today_str)
-        clean_row = {c: str(r.get(c, "")).replace(",", " ").replace(";", " ").strip() for c in CSV_COLS}
-        uid = f"{clean_row['Datum']}|{clean_row['Uhrzeit']}|{clean_row['Spiel']}|{clean_row['Tipp']}"
-        if uid not in records_by_id or records_by_id[uid] != clean_row:
-            records_by_id[uid] = clean_row
-            changed = True
-
-    if not changed and sha is not None:
-        return
-
-    all_lines = [header_line] + [
-        ",".join(rec[c] for c in CSV_COLS) for rec in records_by_id.values()
-    ]
-    updated_text = "\n".join(all_lines) + "\n"
-
-    payload = {
-        "message": f"Auto-Archiv Sync ({len(records_by_id)} Eintraege)",
-        "content": base64.b64encode(updated_text.encode("utf-8")).decode("ascii"),
-    }
-    if sha:
-        payload["sha"] = sha
-
+def load_settings(defaults):
+    raw, _ = _gh_get(SETTINGS_FILE)
+    if not raw:
+        return dict(defaults)
     try:
-        resp = requests.put(API_URL, headers=headers, json=payload, timeout=10)
-        if resp.status_code in (200, 201):
-            for r in alarm_log:
-                r["_archived"] = True
-        else:
-            st.warning(f"GitHub-Speichern ({resp.status_code}): {resp.text[:160]}")
-    except Exception as e:
-        st.warning(f"GitHub-Speicherfehler: {e}")
+        loaded = json.loads(raw)
+        merged = dict(defaults)
+        merged.update(loaded)
+        return merged
+    except Exception:
+        return dict(defaults)
+
+
+def save_settings(cfg):
+    _, sha = _gh_get(SETTINGS_FILE)
+    return _gh_put(SETTINGS_FILE, json.dumps(cfg, ensure_ascii=False, indent=2), sha, "Settings Update")
