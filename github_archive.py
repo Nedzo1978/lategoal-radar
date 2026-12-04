@@ -128,6 +128,7 @@ def _read_github_csv(headers):
 def load_archive_rows():
     headers = _gh_headers()
     if not headers:
+        st.warning("⚠️ Kein GITHUB_TOKEN in Streamlit Secrets gefunden – Archiv kann nicht geladen werden.")
         return []
     raw, _ = _read_github_csv(headers)
     if not raw:
@@ -136,55 +137,62 @@ def load_archive_rows():
     if len(lines) <= 1:
         return []
     sep = "," if "," in lines[0] else ";"
-    hdr = lines[0].split(sep)
+    hdr = [h.strip() for h in lines[0].split(sep)]
     rows = []
     for ln in reversed(lines[1:]):
-        vals = ln.split(sep)
-        if len(vals) == len(hdr):
-            item = dict(zip(hdr, vals))
-            item["_key"] = f"arch_{item.get('Datum','')}_{item.get('Uhrzeit','')}_{item.get('Spiel','')}_{item.get('Tipp','')}"
-            item["_locked"] = True
-            item["_archived"] = True
-            rows.append(item)
+        vals = [v.strip() for v in ln.split(sep)]
+        if len(vals) < len(hdr):
+            vals += [""] * (len(hdr) - len(vals))
+        item = dict(zip(hdr, vals[:len(hdr)]))
+        item["_key"] = f"arch_{item.get('Datum','')}_{item.get('Uhrzeit','')}_{item.get('Spiel','')}_{item.get('Tipp','')}"
+        item["_locked"] = ("Treffer" in item.get("Ergebnis", "") or "Daneben" in item.get("Ergebnis", ""))
+        item["_archived"] = True
+        rows.append(item)
     return rows
 
 
 def sync_completed_alarms(alarm_log):
     headers = _gh_headers()
-    if not headers:
+    if not headers or not alarm_log:
         return
-    to_save = [
-        r for r in alarm_log
-        if not r.get("_archived")
-        and ("Treffer" in r.get("Ergebnis", "") or "Daneben" in r.get("Ergebnis", ""))
-    ]
-
     raw, sha = _read_github_csv(headers)
     if raw is None:
         return
-    has_semicolon = ";" in raw.splitlines()[0] if raw.strip() else False
-    if not to_save and sha is not None and not has_semicolon:
+
+    today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+    clean_raw = raw.lstrip("\ufeff").replace(";", ",")
+    existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
+    header_line = ",".join(CSV_COLS)
+
+    # Bestehende Zeilen nach eindeutigem Schlüssel (Datum|Uhrzeit|Spiel|Tipp) indizieren
+    records_by_id = {}
+    for ln in existing_lines[1:]:
+        vals = [v.strip() for v in ln.split(",")]
+        if len(vals) < len(CSV_COLS):
+            vals += [""] * (len(CSV_COLS) - len(vals))
+        row_dict = dict(zip(CSV_COLS, vals[:len(CSV_COLS)]))
+        uid = f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|{row_dict['Spiel']}|{row_dict['Tipp']}"
+        records_by_id[uid] = row_dict
+
+    changed = False
+    for r in alarm_log:
+        r.setdefault("Datum", today_str)
+        clean_row = {c: str(r.get(c, "")).replace(",", " ").replace(";", " ").strip() for c in CSV_COLS}
+        uid = f"{clean_row['Datum']}|{clean_row['Uhrzeit']}|{clean_row['Spiel']}|{clean_row['Tipp']}"
+        if uid not in records_by_id or records_by_id[uid] != clean_row:
+            records_by_id[uid] = clean_row
+            changed = True
+
+    if not changed and sha is not None:
         return
 
-    clean_raw = raw.lstrip("\ufeff").replace(";", ",")
-    today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
-    new_lines = []
-    for r in to_save:
-        r.setdefault("Datum", today_str)
-        vals = [str(r.get(c, "")).replace(",", " ").replace(";", " ") for c in CSV_COLS]
-        new_lines.append(",".join(vals))
+    all_lines = [header_line] + [
+        ",".join(rec[c] for c in CSV_COLS) for rec in records_by_id.values()
+    ]
+    updated_text = "\n".join(all_lines) + "\n"
 
-    updated_text = clean_raw if clean_raw.endswith("\n") else clean_raw + "\n"
-    if new_lines:
-        updated_text += "\n".join(new_lines) + "\n"
-
-    msg = (
-        f"Auto-Archiv: +{len(to_save)} abgeschlossene Alarme"
-        if to_save
-        else "Auto-Archiv: CSV-Trennzeichen auf Komma umgestellt"
-    )
     payload = {
-        "message": msg,
+        "message": f"Auto-Archiv Sync ({len(records_by_id)} Eintraege)",
         "content": base64.b64encode(updated_text.encode("utf-8")).decode("ascii"),
     }
     if sha:
@@ -193,7 +201,9 @@ def sync_completed_alarms(alarm_log):
     try:
         resp = requests.put(API_URL, headers=headers, json=payload, timeout=10)
         if resp.status_code in (200, 201):
-            for r in to_save:
+            for r in alarm_log:
                 r["_archived"] = True
-    except Exception:
-        pass
+        else:
+            st.warning(f"GitHub-Speichern ({resp.status_code}): {resp.text[:160]}")
+    except Exception as e:
+        st.warning(f"GitHub-Speicherfehler: {e}")
