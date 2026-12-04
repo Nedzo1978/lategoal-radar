@@ -509,14 +509,7 @@ with c_aud2:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 st.info(get_api_status_line())
 
-if st.session_state["alarm_log"]:
-    try:
-        _g_list = load_espn()
-        _g_map = {str(x["id"]): x for x in _g_list}
-        if sync_completed_alarms(st.session_state["alarm_log"]):
-            st.rerun()
-    except TypeError:
-        pass
+
 
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=False):
     cfg = st.session_state["saved_cfg"]
@@ -756,6 +749,8 @@ if neu_fuer_gh and gh_tok:
         requests.put(arch_url, headers=gh_hdr, json=pl, timeout=10)
     except Exception:
         pass
+# Aktualisierte Alarm-Ergebnisse zentral im GitHub-Archiv speichern
+sync_completed_alarms(st.session_state["alarm_log"])
        
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
