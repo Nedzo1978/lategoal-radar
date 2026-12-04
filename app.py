@@ -931,6 +931,36 @@ if st.session_state["alarm_log"]:
     m4.metric("⏳ Offen", open_cnt)
     m5.metric("🎯 Trefferquote", f"{win_rate:.1f} %")
 
+    def _parse_hg(row):
+        raw_hg = str(row.get("Druck H/G", ""))
+        nums = [int(x) for x in re.findall(r"\d+", raw_hg)]
+        if len(nums) >= 2:
+            return nums[0], nums[1]
+        return 0, 0
+
+    dom15_logs = [r for r in all_logs if max(_parse_hg(r)) >= 15]
+    dom15_wins = sum(1 for r in dom15_logs if str(r.get("Ergebnis", "")).startswith("✅"))
+    dom15_losses = sum(1 for r in dom15_logs if str(r.get("Ergebnis", "")).startswith("❌"))
+    dom15_decided = dom15_wins + dom15_losses
+    dom15_rate = (dom15_wins / dom15_decided * 100) if dom15_decided > 0 else 0.0
+
+    other_logs = [r for r in all_logs if max(_parse_hg(r)) < 15]
+    other_wins = sum(1 for r in other_logs if str(r.get("Ergebnis", "")).startswith("✅"))
+    other_losses = sum(1 for r in other_logs if str(r.get("Ergebnis", "")).startswith("❌"))
+    other_decided = other_wins + other_losses
+    other_rate = (other_wins / other_decided * 100) if other_decided > 0 else 0.0
+
+    st.markdown("#### 🎯 Auswertung Dominanz-Filter (H/G ≥ 15)")
+    d1, d2, d3, d4 = st.columns(4)
+    d1.metric("🔥 Signale (H/G ≥ 15)", len(dom15_logs))
+    d2.metric("✅ Treffer (H/G ≥ 15)", f"{dom15_wins} / {dom15_decided}")
+    d3.metric(
+        "🎯 Trefferquote H/G ≥ 15",
+        f"{dom15_rate:.1f} %",
+        delta=f"{dom15_rate - other_rate:+.1f} % vs. < 15" if (dom15_decided > 0 and other_decided > 0) else None,
+    )
+    d4.metric("📊 Vergleich H/G < 15", f"{other_rate:.1f} % ({other_wins}/{other_decided})")
+
     with st.expander("📂 Verlaufstabelle & CSV-Export anzeigen", expanded=False):
         view_cols = (
             "Datum",
