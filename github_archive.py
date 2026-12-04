@@ -156,6 +156,7 @@ def sync_completed_alarms(alarm_log):
     headers = _gh_headers()
     if not headers or not alarm_log:
         return
+
     raw, sha = _read_github_csv(headers)
     if raw is None:
         return
@@ -165,37 +166,46 @@ def sync_completed_alarms(alarm_log):
     existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
     header_line = ",".join(CSV_COLS)
 
-# Bestehende Zeilen anhand ihrer tatsächlichen CSV-Kopfzeile einlesen
-records_by_id = {}
+    # Bestehende Zeilen anhand ihrer tatsächlichen CSV-Kopfzeile einlesen
+    records_by_id = {}
 
-if existing_lines:
-    old_header = [h.strip() for h in existing_lines[0].split(",")]
+    if existing_lines:
+        old_header = [h.strip() for h in existing_lines[0].split(",")]
 
-    for ln in existing_lines[1:]:
-        vals = [v.strip() for v in ln.split(",")]
+        for ln in existing_lines[1:]:
+            vals = [v.strip() for v in ln.split(",")]
 
-        if len(vals) < len(old_header):
-            vals += [""] * (len(old_header) - len(vals))
+            if len(vals) < len(old_header):
+                vals += [""] * (len(old_header) - len(vals))
 
-        old_dict = dict(zip(old_header, vals))
+            old_dict = dict(zip(old_header, vals))
 
-        row_dict = {
-            c: old_dict.get(c, "")
+            row_dict = {
+                c: old_dict.get(c, "")
+                for c in CSV_COLS
+            }
+
+            uid = (
+                f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|"
+                f"{row_dict['Spiel']}|{row_dict['Tipp']}"
+            )
+
+            records_by_id[uid] = row_dict
+
+    changed = False
+
+    for r in alarm_log:
+        r.setdefault("Datum", today_str)
+        clean_row = {
+            c: str(r.get(c, "")).replace(",", " ").replace(";", " ").strip()
             for c in CSV_COLS
         }
 
         uid = (
-            f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|"
-            f"{row_dict['Spiel']}|{row_dict['Tipp']}"
+            f"{clean_row['Datum']}|{clean_row['Uhrzeit']}|"
+            f"{clean_row['Spiel']}|{clean_row['Tipp']}"
         )
 
-        records_by_id[uid] = row_dict
-
-    changed = False
-    for r in alarm_log:
-        r.setdefault("Datum", today_str)
-        clean_row = {c: str(r.get(c, "")).replace(",", " ").replace(";", " ").strip() for c in CSV_COLS}
-        uid = f"{clean_row['Datum']}|{clean_row['Uhrzeit']}|{clean_row['Spiel']}|{clean_row['Tipp']}"
         if uid not in records_by_id or records_by_id[uid] != clean_row:
             records_by_id[uid] = clean_row
             changed = True
@@ -204,23 +214,28 @@ if existing_lines:
         return
 
     all_lines = [header_line] + [
-        ",".join(rec[c] for c in CSV_COLS) for rec in records_by_id.values()
+        ",".join(rec[c] for c in CSV_COLS)
+        for rec in records_by_id.values()
     ]
+
     updated_text = "\n".join(all_lines) + "\n"
 
     payload = {
         "message": f"Auto-Archiv Sync ({len(records_by_id)} Eintraege)",
         "content": base64.b64encode(updated_text.encode("utf-8")).decode("ascii"),
     }
+
     if sha:
         payload["sha"] = sha
 
     try:
         resp = requests.put(API_URL, headers=headers, json=payload, timeout=10)
+
         if resp.status_code in (200, 201):
             for r in alarm_log:
                 r["_archived"] = True
         else:
             st.warning(f"GitHub-Speichern ({resp.status_code}): {resp.text[:160]}")
+
     except Exception as e:
         st.warning(f"GitHub-Speicherfehler: {e}")
