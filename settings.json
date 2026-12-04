@@ -1,1 +1,1 @@
-{"profil": "🎛️ Eigene Werte", "min_druck": 72, "min_quote": 1.5, "max_quote": 2.15, "start_hz1": 22, "stop_hz1": 39, "start_hz2": 62, "stop_hz2": 84, "nur_knapp": false, "risiko_pct": 5.0}
+{"profil": "🎛️ Eigene Werte", "min_druck": 72, "min_quote": 1.5, "max_quote": 2.15, "start_hz1": 22, "stop_hz1": 39, "start_hz2": 62, "stop_hz2": 84, "nur_knapp": true, "risiko_pct": 5.0}
