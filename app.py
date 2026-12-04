@@ -931,6 +931,7 @@ if st.session_state["alarm_log"]:
     m4.metric("⏳ Offen", open_cnt)
     m5.metric("🎯 Trefferquote", f"{win_rate:.1f} %")
 
+    import re
     def _parse_hg(row):
         raw_hg = str(row.get("Druck H/G", ""))
         nums = [int(x) for x in re.findall(r"\d+", raw_hg)]
