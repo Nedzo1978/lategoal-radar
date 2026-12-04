@@ -22,23 +22,24 @@ CSV_COLS = (
     "Min.", "Druck", "Druck H/G", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
 )
 
-
 def _get_token():
-    try:
-        tok = st.secrets.get("GH_TOKEN", "")
-        if tok:
-            return str(tok).strip()
-    except Exception:
-        pass
-    return os.environ.get("GH_TOKEN", "").strip()
-
+    for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+        try:
+            tok = st.secrets.get(key, "")
+            if tok:
+                return str(tok).strip()
+        except Exception:
+            pass
+        env_tok = os.environ.get(key, "").strip()
+        if env_tok:
+            return env_tok
+    return ""
 
 def _gh_headers():
     tok = _get_token()
     if not tok:
         return None
     return {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"}
-
 
 def _gh_get(filename):
     hdr = _gh_headers()
@@ -53,7 +54,6 @@ def _gh_get(filename):
     except Exception:
         pass
     return None, None
-
 
 def _gh_put(filename, text_content, sha, message):
     hdr = _gh_headers()
@@ -70,7 +70,6 @@ def _gh_put(filename, text_content, sha, message):
         return r.status_code in (200, 201)
     except Exception:
         return False
-
 
 def _parse_csv_lines(raw):
     rows = []
@@ -103,12 +102,22 @@ def _parse_csv_lines(raw):
         rows.append(row)
     return rows
 
-
 def load_archive_rows():
     raw, _ = _gh_get(ARCHIVE_FILE)
+    if not raw:
+        try:
+            r = requests.get(
+                f"https://githubusercontent.com{GITHUB_USER}/{GITHUB_REPO}/main/{ARCHIVE_FILE}",
+                timeout=8,
+            )
+            if r.status_code == 200:
+                raw = r.content.decode("utf-8-sig")
+        except Exception:
+            pass
     rows = _parse_csv_lines(raw)
     rows.reverse()
     return rows
+
 def sync_completed_alarms(alarm_log):
     if not alarm_log:
         return False
@@ -143,7 +152,6 @@ def sync_completed_alarms(alarm_log):
         lines.append(",".join(vals) + "\n")
     return _gh_put(ARCHIVE_FILE, "".join(lines), sha, f"App-Archiv: +{len(to_add)} Alarme")
 
-
 def load_bankroll(default_val=100.0):
     raw, _ = _gh_get(BANKROLL_FILE)
     if not raw:
@@ -156,12 +164,10 @@ def load_bankroll(default_val=100.0):
     except Exception:
         return float(default_val)
 
-
 def save_bankroll(val):
     _, sha = _gh_get(BANKROLL_FILE)
     payload = json.dumps({"bankroll": round(float(val), 2)}, ensure_ascii=False, indent=2)
     return _gh_put(BANKROLL_FILE, payload, sha, "Bankroll Update")
-
 
 def load_settings(defaults):
     raw, _ = _gh_get(SETTINGS_FILE)
@@ -174,7 +180,6 @@ def load_settings(defaults):
         return merged
     except Exception:
         return dict(defaults)
-
 
 def save_settings(cfg):
     _, sha = _gh_get(SETTINGS_FILE)
