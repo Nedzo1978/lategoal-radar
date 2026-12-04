@@ -141,8 +141,20 @@ def load_archive_rows():
         except Exception:
             pass
     rows = _parse_csv_lines(raw)
-    rows.sort(key=lambda r: (r.get("Datum", ""), r.get("Uhrzeit", "")), reverse=True)
-    return rows
+    dedup = {}
+    for r in rows:
+        sig = (r.get("Datum", ""), r.get("Spiel", ""), r.get("Tipp", ""))
+        old = dedup.get(sig)
+        if not old:
+            dedup[sig] = r
+        else:
+            old_done = str(old.get("Ergebnis", "")).startswith(("✅", "❌"))
+            new_done = str(r.get("Ergebnis", "")).startswith(("✅", "❌"))
+            if new_done and not old_done:
+                dedup[sig] = r
+    clean_rows = list(dedup.values())
+    clean_rows.sort(key=lambda r: (r.get("Datum", ""), r.get("Uhrzeit", "")), reverse=True)
+    return clean_rows
 
 def sync_completed_alarms(alarm_log):
     if not alarm_log:
