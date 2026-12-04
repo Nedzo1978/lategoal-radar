@@ -164,26 +164,30 @@ def sync_completed_alarms(alarm_log):
         return
 
     today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
-clean_raw = raw.lstrip("\ufeff").replace(";", ",")
-existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
-header_line = ",".join(CSV_COLS)
+    csv_text = raw.lstrip("\ufeff")
+    header_line = ",".join(CSV_COLS)
 
-# Bestehende Zeilen anhand ihrer tatsächlichen CSV-Kopfzeile einlesen
-records_by_id = {}
+    # CSV-Trennzeichen zuverlässig erkennen
+    try:
+        dialect = csv.Sniffer().sniff(
+            csv_text[:4096],
+            delimiters=",;"
+        )
+    except csv.Error:
+        dialect = csv.excel
+        dialect.delimiter = ","
 
-if existing_lines:
-    old_header = [h.strip() for h in existing_lines[0].split(",")]
+    # Bestehende Archivzeilen anhand der Kopfzeile einlesen
+    records_by_id = {}
 
-    for ln in existing_lines[1:]:
-        vals = [v.strip() for v in ln.split(",")]
+    reader = csv.DictReader(
+        io.StringIO(csv_text),
+        dialect=dialect
+    )
 
-        if len(vals) < len(old_header):
-            vals += [""] * (len(old_header) - len(vals))
-
-        old_dict = dict(zip(old_header, vals))
-
+    for old_dict in reader:
         row_dict = {
-            c: old_dict.get(c, "")
+            c: str(old_dict.get(c) or "").strip()
             for c in CSV_COLS
         }
 
@@ -193,6 +197,7 @@ if existing_lines:
         )
 
         records_by_id[uid] = row_dict
+
 
     changed = False
 
