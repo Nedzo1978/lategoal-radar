@@ -131,14 +131,37 @@ def quote_sprachlich(q):
     return f"{e_txt} Komma {_zahl_de(int(cent))}"
 
 def play_alarm(text):
+    b64_audio = ""
+    mime = "audio/mp3"
     try:
         fp = io.BytesIO()
         gTTS(text=text, lang="de").write_to_fp(fp)
-        fp.seek(0)
-        st.audio(fp.getvalue(), format="audio/mp3", autoplay=True)
+        b64_audio = base64.b64encode(fp.getvalue()).decode("ascii")
     except Exception:
-        st.audio(make_beep_wav(), format="audio/wav", autoplay=True)
+        b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
+        mime = "audio/wav"
 
+    html(
+        f"""
+        [[audio id="lategoal-voice" controls autoplay playsinline style="width:100%;margin-top:6px;"]]
+            [[source src="data:{mime};base64,{b64_audio}" type="{mime}"]]
+        [[/audio]]
+        [[script]]
+        (function() {{
+            var a = document.getElementById("lategoal-voice");
+            if (a) {{
+                a.volume = 1.0;
+                var p = a.play();
+                if (p !== undefined) {{
+                    p.catch(function() {{
+                        console.log("Autoplay vom Browser blockiert – bitte einmal auf Play klicken.");
+                    }});
+                }}
+            }}
+        }})();
+        [[/script]]
+        """
+    )
 html("""[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }
 .stApp { background-color: #0b0719; color: #fff; }
 [data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }
