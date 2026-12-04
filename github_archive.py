@@ -77,10 +77,15 @@ def _parse_csv_lines(raw):
     if not raw:
         return rows
     for i, line in enumerate(raw.splitlines()):
-        line = line.strip()
-        if not line:
+        line = line.strip("\r\n")
+        if not line.strip():
             continue
-        sep = ";" if ";" in line and line.count(";") >= 10 else ","
+        if "\t" in line and line.count("\t") >= 10:
+            sep = "\t"
+        elif ";" in line and line.count(";") >= 10:
+            sep = ";"
+        else:
+            sep = ","
         parts = [p.strip() for p in line.split(sep)]
         if i == 0 and parts[0] == "Datum":
             continue
