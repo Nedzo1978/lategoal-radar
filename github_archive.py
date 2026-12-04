@@ -80,15 +80,18 @@ def _parse_csv_lines(raw):
         line = line.strip()
         if not line:
             continue
-        sep = ";" if ";" in line and line.count(";") >= 11 else ","
+        sep = ";" if ";" in line and line.count(";") >= 10 else ","
         parts = [p.strip() for p in line.split(sep)]
         if i == 0 and parts[0] == "Datum":
             continue
-        if len(parts) == 13:
+        if len(parts) >= 14:
+            row = dict(zip(CSV_COLS, parts[:14]))
+        elif len(parts) == 13:
             row = dict(zip(OLD_COLS_13, parts))
             row["Druck H/G"] = ""
-        elif len(parts) >= 14:
-            row = dict(zip(CSV_COLS, parts[:14]))
+        elif len(parts) >= 10:
+            row = dict(zip(OLD_COLS_13[:len(parts)], parts))
+            row.setdefault("Druck H/G", "")
         else:
             continue
         row["key"] = f"arch_{i}_{row.get('Datum', '')}_{row.get('Uhrzeit', '')}_{row.get('Spiel', '')}"
