@@ -932,8 +932,7 @@ if st.session_state["alarm_log"]:
     m5.metric("🎯 Trefferquote", f"{win_rate:.1f} %")
 
     import re
-    import re
-    import re
+
     def _parse_hg(row):
         raw_hg = str(row.get("Druck H/G", "")).strip()
         nums = [int(x) for x in re.findall(r"\d+", raw_hg)]
@@ -1018,22 +1017,3 @@ if st.session_state["alarm_log"]:
                 st.rerun()
 else:
     st.caption("Noch keine Alarme aufgezeichnet. Sobald ein Live-Alarm ausgelöst wird, erscheint er hier automatisch.")
-with st.expander("🧪 Demo-Test: Sprachansage & neues Telegram-Design prüfen", expanded=True):
-    dt1, dt2 = st.columns(2)
-    with dt1:
-        if st.button("🔊 Demo-Sprachansage abspielen"):
-            play_alarm(f"Demo-Alarm! Bayern München gegen Dortmund. Über zwei Komma fünf Tore. Quote {quote_sprachlich(1.85)}.")
-    with dt2:
-        if st.button("📲 Demo-Telegram senden"):
-            send_telegram(
-                "🚨 <b>LATEGOAL LIVE-ALARM (DEMO)</b>\n"
-                "🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n"
-                "🏆 🇩🇪 Bundesliga • <b>74. Min.</b>\n"
-                "⚽ <b>Bayern München 1 : 1 Borussia Dortmund</b>\n\n"
-                "🔥 Druck: <b>84/100</b> <i>(🏠 88 | ✈️ 42)</i>\n"
-                "📈 Trend: <b>+11%</b> • 🎯 Heim dominiert\n"
-                "🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n"
-                "💡 Tipp: <b>Über 2.5 Tore</b> • Quote: <b>1.85</b>"
-            )
-            st.success("Demo-Alarm im neuen Design an Telegram gesendet!")
-
