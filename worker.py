@@ -11,7 +11,6 @@ GH_TOKEN = os.environ.get("GH_TOKEN", "").strip()
 TG_TOKEN = os.environ.get("TG_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 
-# ⬇️ HIER DEINEN GITHUB-BENUTZERNAMEN UND DEINEN LATEGOAL-REPO-NAMEN EINTRAGEN:
 GITHUB_USER = "Nedzo1978"
 GITHUB_REPO = "lategoal-radar"
 
@@ -23,7 +22,7 @@ ARCHIVE_URL = f"{REPO_BASE}/alarme_archiv.csv"
 BASE_URL = ".".join(("https://site", "api", "espn", "com")) + "/apis/site/v2/sports/soccer"
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
-    "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
+    "Min.", "Druck", "Druck H/G", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
 )
 
 DEFAULT_CFG = {
@@ -102,6 +101,8 @@ def num(v):
         return int(float(str(v).replace("%", "").strip()))
     except Exception:
         return 0
+
+
 def get_live_odds(minute, tore_gesamt, state):
     if state != "in":
         return 0.0, ""
@@ -128,8 +129,6 @@ def fetch_board(code):
         return evs
     except Exception:
         return ()
-
-
 def analyze_ev(ev):
     comp = next(iter(ev["competitions"]))
     cs = tuple(comp["competitors"])
@@ -167,10 +166,31 @@ def analyze_ev(ev):
     druck = min(int((tempo * 55 * faktor) + bonus), 100)
     h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2)
     g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2)
+    druck_heim = min(int(((h_pwr / max(minute, 6)) * 55 * faktor) + (8 if hb >= 65 else 0)), 100)
+    druck_gast = min(int(((g_pwr / max(minute, 6)) * 55 * faktor) + (8 if gb >= 65 else 0)), 100)
     h_dom = int((h_pwr / max(h_pwr + g_pwr, 1)) * 100)
     dom_team = f"🔥 {heim} ({h_dom}%)" if h_dom >= 60 else (f"🔥 {gast} ({100-h_dom}%)" if h_dom <= 40 else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)")
     dom_diff = abs(h_dom - (100 - h_dom))
-    return {"id": ev["id"], "ln": ln, "state": state, "det": det, "min": minute, "heim": heim, "gast": gast, "th": th, "tg": tg, "druck": druck, "basis": basis, "faktor": faktor, "bonus": bonus, "dom_team": dom_team, "dom_diff": dom_diff}
+    return {
+        "id": ev["id"],
+        "ln": ln,
+        "state": state,
+        "det": det,
+        "min": minute,
+        "heim": heim,
+        "gast": gast,
+        "th": th,
+        "tg": tg,
+        "druck": druck,
+        "druck_heim": druck_heim,
+        "druck_gast": druck_gast,
+        "basis": basis,
+        "faktor": faktor,
+        "bonus": bonus,
+        "dom_team": dom_team,
+        "dom_diff": dom_diff,
+    }
+
 
 def append_archive(rows):
     if not rows or not GH_TOKEN:
@@ -186,7 +206,10 @@ def append_archive(rows):
     for item in rows:
         vals = [str(item.get(c, "")).replace(",", " ").replace(";", " ") for c in CSV_COLS]
         lines.append(",".join(vals) + "\n")
-    payload = {"message": f"24/7 Worker: +{len(rows)} Alarme", "content": base64.b64encode("".join(lines).encode("utf-8")).decode("ascii")}
+    payload = {
+        "message": f"24/7 Worker: +{len(rows)} Alarme",
+        "content": base64.b64encode("".join(lines).encode("utf-8")).decode("ascii"),
+    }
     if sha:
         payload["sha"] = sha
     requests.put(ARCHIVE_URL, headers=gh_headers(), json=payload, timeout=10)
@@ -225,7 +248,15 @@ def run_once(cfg, state_obj):
                 st_ev = comp_ev.get("status", {}).get("type", {})
                 cs_ev = tuple(comp_ev.get("competitors", ()))
                 if cs_ev:
-                    gm = {"heim": cs_ev[0].get("team", {}).get("displayName", ""), "gast": cs_ev[-1].get("team", {}).get("displayName", ""), "th": num(cs_ev[0].get("score", 0)), "tg": num(cs_ev[-1].get("score", 0)), "state": st_ev.get("state", ""), "det": st_ev.get("shortDetail", ""), "min": 90 if st_ev.get("state") == "post" else 0}
+                    gm = {
+                        "heim": cs_ev[0].get("team", {}).get("displayName", ""),
+                        "gast": cs_ev[-1].get("team", {}).get("displayName", ""),
+                        "th": num(cs_ev[0].get("score", 0)),
+                        "tg": num(cs_ev[-1].get("score", 0)),
+                        "state": st_ev.get("state", ""),
+                        "det": st_ev.get("shortDetail", ""),
+                        "min": 90 if st_ev.get("state") == "post" else 0,
+                    }
             except Exception:
                 pass
         if gm:
@@ -234,12 +265,20 @@ def run_once(cfg, state_obj):
             hz1_vorbei = is_hz1 and (gm["min"] > 55 or gm["det"] in ("HT", "Halftime") or gm["state"] == "post")
             if akt_tore > row.get("_tore", 0) and not hz1_vorbei:
                 row["Ergebnis"] = f"✅ Treffer ({gm['th']}:{gm['tg']})"
-                send_telegram(f"<blockquote>🟩🟩🟩 <b>TOOOOR! TREFFER!</b> 🟩🟩🟩\n⚽ <b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\n✅ Tipp <b>{row['Tipp']}</b> hat getroffen!</blockquote>")
+                send_telegram(
+                    f"<blockquote>🟩🟩🟩 <b>TOOOOR! TREFFER!</b> 🟩🟩🟩\n"
+                    f"⚽ <b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\n"
+                    f"✅ Tipp <b>{row['Tipp']}</b> hat getroffen!</blockquote>"
+                )
                 completed.append(row)
                 continue
             if gm["state"] == "post" or hz1_vorbei:
                 row["Ergebnis"] = f"❌ Daneben ({gm['th']}:{gm['tg']})"
-                send_telegram(f"<blockquote>🟥🟥🟥 <b>KEIN TOR – VERLOREN</b> 🟥🟥🟥\n⚽ <b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\n❌ Tipp <b>{row['Tipp']}</b> leider nicht gefallen.</blockquote>")
+                send_telegram(
+                    f"<blockquote>🟥🟥🟥 <b>KEIN TOR – VERLOREN</b> 🟥🟥🟥\n"
+                    f"⚽ <b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\n"
+                    f"❌ Tipp <b>{row['Tipp']}</b> leider nicht gefallen.</blockquote>"
+                )
                 completed.append(row)
                 continue
         still_open.append(row)
@@ -271,16 +310,50 @@ def run_once(cfg, state_obj):
         zeit_ok = (cfg["start_hz1"] <= g["min"] <= cfg["stop_hz1"]) if g["min"] <= 45 else (cfg["start_hz2"] <= g["min"] <= cfg["stop_hz2"])
         knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if cfg["nur_knapp"] else True
         dom_ok = g.get("dom_diff", 100) >= int(cfg.get("min_dom_diff", 15))
-        if (g["th"] + g["tg"]) < 4 and zeit_ok and knapp_ok and dom_ok and g["druck"] >= cfg["min_druck"] and trend_valid and trend >= -3 and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.20):
-
+        if (
+            (g["th"] + g["tg"]) < 4
+            and zeit_ok
+            and knapp_ok
+            and dom_ok
+            and g["druck"] >= cfg["min_druck"]
+            and trend_valid
+            and trend >= -3
+            and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.20)
+        ):
             hz_tag = "HT1" if "1. HZ" in markt else "FT"
             log_key = f"{g['id']}_{hz_tag}"
             if not any(x.get("_key") == log_key for x in state_obj["active_log"]) and log_key not in state_obj.setdefault("sent_keys", []):
                 state_obj["sent_keys"].append(log_key)
                 state_obj["sent_keys"] = state_obj["sent_keys"][-200:]
                 de_now = datetime.now(ZoneInfo("Europe/Berlin"))
-                state_obj["active_log"].append({"_key": log_key, "_eid": g["id"], "_tore": g["th"] + g["tg"], "Datum": de_now.strftime("%Y-%m-%d"), "Uhrzeit": de_now.strftime("%H:%M"), "Profil": "Scharf" if scharf else "Standard", "Liga": g["ln"], "Spiel": f"{g['heim']} vs. {g['gast']}", "Stand": f"{g['th']}:{g['tg']}", "Min.": f"{g['min']}'", "Druck": f"{g['druck']}/100", "Trend": f"{trend:+}%", "Dominanz": g["dom_team"], "Tipp": markt, "Quote": f"{quote:.2f}", "Ergebnis": "⏳ Läuft..."})
-                send_telegram(f"<blockquote>🟨🟨🟨 <b>NEUER LIVE-ALARM (24/7)</b> 🟨🟨🟨\n🏆 {g['ln']} • {g['min']}. Min.\n⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n🔥 Druck: <b>{g['druck']}/100</b> | 📈 Trend: <b>{trend:+}%</b>\n🎯 Tipp: <b>{markt} Tore</b> | Quote: <b>{quote:.2f}</b></blockquote>")
+                state_obj["active_log"].append(
+                    {
+                        "_key": log_key,
+                        "_eid": g["id"],
+                        "_tore": g["th"] + g["tg"],
+                        "Datum": de_now.strftime("%Y-%m-%d"),
+                        "Uhrzeit": de_now.strftime("%H:%M"),
+                        "Profil": "Scharf" if scharf else "Standard",
+                        "Liga": g["ln"],
+                        "Spiel": f"{g['heim']} vs. {g['gast']}",
+                        "Stand": f"{g['th']}:{g['tg']}",
+                        "Min.": f"{g['min']}'",
+                        "Druck": f"{g['druck']}/100",
+                        "Druck H/G": f"{g.get('druck_heim', 0)} : {g.get('druck_gast', 0)}",
+                        "Trend": f"{trend:+}%",
+                        "Dominanz": g["dom_team"],
+                        "Tipp": markt,
+                        "Quote": f"{quote:.2f}",
+                        "Ergebnis": "⏳ Läuft...",
+                    }
+                )
+                send_telegram(
+                    f"<blockquote>🟨🟨🟨 <b>NEUER LIVE-ALARM (24/7)</b> 🟨🟨🟨\n"
+                    f"🏆 {g['ln']} • {g['min']}. Min.\n"
+                    f"⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n"
+                    f"🔥 Druck: <b>{g['druck']}/100</b> (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)}) | 📈 Trend: <b>{trend:+}%</b>\n"
+                    f"🎯 Tipp: <b>{markt} Tore</b> | Quote: <b>{quote:.2f}</b></blockquote>"
+                )
 
 
 if __name__ == "__main__":
