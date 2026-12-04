@@ -1,8 +1,6 @@
 import base64
 from datetime import datetime
 import json
-import csv
-import io
 from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
@@ -24,8 +22,7 @@ SETTINGS_URL = (
 )
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
-    "Min.", "Druck", "Druck H/G", "Trend", "Dominanz",
-    "Tipp", "Quote", "Ergebnis", "eid", "ziel_tore"
+    "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
 )
 
 
@@ -156,156 +153,57 @@ def load_archive_rows():
 
 def sync_completed_alarms(alarm_log):
     headers = _gh_headers()
-    if not headers:
+    if not headers or not alarm_log:
         return
-
     raw, sha = _read_github_csv(headers)
     if raw is None:
         return
 
-    today_str = datetime.now(
-        ZoneInfo("Europe/Berlin")
-    ).strftime("%Y-%m-%d")
-
-    csv_text = raw.lstrip("\ufeff")
+    today_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+    clean_raw = raw.lstrip("\ufeff").replace(";", ",")
+    existing_lines = [ln.strip() for ln in clean_raw.splitlines() if ln.strip()]
     header_line = ",".join(CSV_COLS)
 
-    reader = csv.reader(io.StringIO(csv_text))
-    old_header = next(reader, [])
-
+    # Bestehende Zeilen nach eindeutigem Schlüssel (Datum|Uhrzeit|Spiel|Tipp) indizieren
     records_by_id = {}
-    changed = old_header != list(CSV_COLS)
+    for ln in existing_lines[1:]:
+        vals = [v.strip() for v in ln.split(",")]
+        if len(vals) < len(CSV_COLS):
+            vals += [""] * (len(CSV_COLS) - len(vals))
+        row_dict = dict(zip(CSV_COLS, vals[:len(CSV_COLS)]))
+        uid = f"{row_dict['Datum']}|{row_dict['Uhrzeit']}|{row_dict['Spiel']}|{row_dict['Tipp']}"
+        records_by_id[uid] = row_dict
 
-    def make_uid(row):
-        return (
-            f"{row['Datum']}|{row['Uhrzeit']}|"
-            f"{row['Spiel']}|{row['Tipp']}"
-        )
-
-    def is_completed(row):
-        result = row.get("Ergebnis", "")
-        return "Treffer" in result or "Daneben" in result
-
-    # Vorhandene Archivzeilen einlesen und alte Formate korrigieren
-    for old_row in reader:
-        if not old_row:
-            continue
-
-        original_length = len(old_row)
-        old_row = list(old_row)
-
-        # Altes Format mit 13 Spalten
-        if len(old_row) == 13:
-            old_row.insert(8, "")
-            old_row.extend(["", ""])
-
-        # Neues Format mit fehlendem Druck H/G
-        elif len(old_row) == 15:
-            old_row.insert(8, "")
-
-        # Kürzere unbekannte Formate nicht verwerfen
-        elif len(old_row) < 16:
-            old_row.extend([""] * (16 - len(old_row)))
-
-        # Zeilen mit mehr als 16 Werten nicht blind verschieben
-        elif len(old_row) > 16:
-            st.warning(
-                "Eine Archivzeile hat mehr als 16 CSV-Werte. "
-                "Sie muss gesondert geprüft werden."
-            )
-            continue
-
-        if original_length != 16:
-            changed = True
-
-        row_dict = {
-            c: str(old_row[i]).strip()
-            for i, c in enumerate(CSV_COLS)
-        }
-
-        uid = make_uid(row_dict)
-
-        if uid in records_by_id:
-            changed = True
-            previous = records_by_id[uid]
-
-            # Einen bereits abgeschlossenen Eintrag schützen
-            if (
-                is_completed(row_dict)
-                or not is_completed(previous)
-            ):
-                records_by_id[uid] = row_dict
-        else:
-            records_by_id[uid] = row_dict
-
-    # Aktuelle Alarme mit dem Archiv abgleichen
+    changed = False
     for r in alarm_log:
         r.setdefault("Datum", today_str)
-
-        clean_row = {
-            c: str(r.get(c, "")).replace(",", " ")
-            .replace(";", " ").strip()
-            for c in CSV_COLS
-        }
-
-        uid = make_uid(clean_row)
-        previous = records_by_id.get(uid)
-
-        # Bereits abgeschlossene Ergebnisse nicht zurücksetzen
-        if (
-            previous is not None
-            and is_completed(previous)
-            and not is_completed(clean_row)
-        ):
-            continue
-
-        if previous != clean_row:
+        clean_row = {c: str(r.get(c, "")).replace(",", " ").replace(";", " ").strip() for c in CSV_COLS}
+        uid = f"{clean_row['Datum']}|{clean_row['Uhrzeit']}|{clean_row['Spiel']}|{clean_row['Tipp']}"
+        if uid not in records_by_id or records_by_id[uid] != clean_row:
             records_by_id[uid] = clean_row
             changed = True
 
     if not changed and sha is not None:
         return
 
-    # CSV sauber mit 16 Spalten schreiben
-    output = io.StringIO(newline="")
-    writer = csv.writer(output, lineterminator="\n")
-
-    writer.writerow(CSV_COLS)
-
-    for rec in records_by_id.values():
-        writer.writerow([rec[c] for c in CSV_COLS])
-
-    updated_text = output.getvalue()
+    all_lines = [header_line] + [
+        ",".join(rec[c] for c in CSV_COLS) for rec in records_by_id.values()
+    ]
+    updated_text = "\n".join(all_lines) + "\n"
 
     payload = {
-        "message": (
-            f"Auto-Archiv Sync "
-            f"({len(records_by_id)} Eintraege)"
-        ),
-        "content": base64.b64encode(
-            updated_text.encode("utf-8")
-        ).decode("ascii"),
+        "message": f"Auto-Archiv Sync ({len(records_by_id)} Eintraege)",
+        "content": base64.b64encode(updated_text.encode("utf-8")).decode("ascii"),
     }
-
     if sha:
         payload["sha"] = sha
 
     try:
-        resp = requests.put(
-            API_URL,
-            headers=headers,
-            json=payload,
-            timeout=10
-        )
-
+        resp = requests.put(API_URL, headers=headers, json=payload, timeout=10)
         if resp.status_code in (200, 201):
             for r in alarm_log:
                 r["_archived"] = True
         else:
-            st.warning(
-                f"GitHub-Speichern ({resp.status_code}): "
-                f"{resp.text[:160]}"
-            )
-
+            st.warning(f"GitHub-Speichern ({resp.status_code}): {resp.text[:160]}")
     except Exception as e:
         st.warning(f"GitHub-Speicherfehler: {e}")
