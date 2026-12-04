@@ -699,7 +699,7 @@ for entry in st.session_state["alarm_log"]:
             f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
             f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥"
         )
- if "saved_to_gh" not in st.session_state:
+if "saved_to_gh" not in st.session_state:
     st.session_state["saved_to_gh"] = set()
 
 neu_fuer_gh = [
