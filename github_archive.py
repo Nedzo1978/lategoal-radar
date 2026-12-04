@@ -22,7 +22,8 @@ SETTINGS_URL = (
 )
 CSV_COLS = (
     "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand",
-    "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis"
+    "Min.", "Druck", "Trend", "Dominanz", "Tipp", "Quote",
+    "Ergebnis", "eid", "ziel_tore"
 )
 
 
