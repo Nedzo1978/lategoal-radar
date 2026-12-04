@@ -29,6 +29,7 @@ CSV_COLS = (
 DEFAULT_CFG = {
     "profil": "🎛️ Eigene Werte",
     "min_druck": 70,
+    "min_dom_diff": 15,
     "min_quote": 1.65,
     "max_quote": 2.20,
     "start_hz1": 28,
@@ -168,8 +169,8 @@ def analyze_ev(ev):
     g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2)
     h_dom = int((h_pwr / max(h_pwr + g_pwr, 1)) * 100)
     dom_team = f"🔥 {heim} ({h_dom}%)" if h_dom >= 60 else (f"🔥 {gast} ({100-h_dom}%)" if h_dom <= 40 else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)")
-    return {"id": ev["id"], "ln": ln, "state": state, "det": det, "min": minute, "heim": heim, "gast": gast, "th": th, "tg": tg, "druck": druck, "basis": basis, "faktor": faktor, "bonus": bonus, "dom_team": dom_team}
-
+    dom_diff = abs(h_dom - (100 - h_dom))
+    return {"id": ev["id"], "ln": ln, "state": state, "det": det, "min": minute, "heim": heim, "gast": gast, "th": th, "tg": tg, "druck": druck, "basis": basis, "faktor": faktor, "bonus": bonus, "dom_team": dom_team, "dom_diff": dom_diff}
 
 def append_archive(rows):
     if not rows or not GH_TOKEN:
@@ -269,7 +270,9 @@ def run_once(cfg, state_obj):
         quote, markt = get_live_odds(g["min"], g["th"] + g["tg"], g["state"])
         zeit_ok = (cfg["start_hz1"] <= g["min"] <= cfg["stop_hz1"]) if g["min"] <= 45 else (cfg["start_hz2"] <= g["min"] <= cfg["stop_hz2"])
         knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if cfg["nur_knapp"] else True
-        if zeit_ok and knapp_ok and g["druck"] >= cfg["min_druck"] and trend_valid and trend >= -3 and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.15):
+        dom_ok = g.get("dom_diff", 100) >= int(cfg.get("min_dom_diff", 15))
+        if (g["th"] + g["tg"]) < 4 and zeit_ok and knapp_ok and dom_ok and g["druck"] >= cfg["min_druck"] and trend_valid and trend >= -3 and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.20):
+
             hz_tag = "HT1" if "1. HZ" in markt else "FT"
             log_key = f"{g['id']}_{hz_tag}"
             if not any(x.get("_key") == log_key for x in state_obj["active_log"]) and log_key not in state_obj.setdefault("sent_keys", []):
