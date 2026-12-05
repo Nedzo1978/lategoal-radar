@@ -1104,6 +1104,24 @@ with c2:
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
+    def _log_sort_key(row):
+        z = str(row.get("Zeit", "")).strip()
+        try:
+            parts = z.replace(",", " ").split()
+            d_part = next((p for p in parts if "." in p), "")
+            t_part = next((p for p in parts if ":" in p), "00:00")
+            d_nums = [int(x) for x in d_part.split(".") if x.isdigit()]
+            day = d_nums[0] if len(d_nums) >= 1 else 0
+            mon = d_nums[1] if len(d_nums) >= 2 else 0
+            yr = d_nums[2] if len(d_nums) >= 3 else 2026
+            if yr < 100:
+                yr += 2000
+            hh, mm = (int(x) for x in t_part.split(":")[:2])
+            return (yr, mon, day, hh, mm)
+        except Exception:
+            return (0, 0, 0, 0, 0)
+
+    st.session_state["alarm_log"].sort(key=_log_sort_key, reverse=False)
     all_logs = st.session_state["alarm_log"]
     wins = sum(1 for r in all_logs if str(r.get("Ergebnis", "")).startswith("✅"))
     losses = sum(1 for r in all_logs if str(r.get("Ergebnis", "")).startswith("❌"))
