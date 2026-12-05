@@ -238,10 +238,35 @@ def render_momentum_chart(item):
     tg = int(item.get("tg", 0) or 0)
     tot_d = int(item.get("druck", 0) or 0)
 
-    raw_pts = get_global_mom_history().setdefault(eid, [])
     if item.get("state") == "pre":
-        raw_pts = [{"min": 0, "dh": 0, "dg": 0, "mh": 0, "mg": 0, "score": "0:0", "goal": False}]
-    elif not raw_pts:
+        st.markdown(
+            f"""
+            <div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;">
+                <span>🏆 {item.get('ln', '')}</span>
+                <span style="color:#8b949e;font-weight:700;">{item.get('det', '')} • GEPLANT</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:2px;">
+                <span style="color:#2998ff;">0 &nbsp; {h_name}</span>
+                <span style="color:#8b949e;font-size:12px;">Wartet auf Anpfiff</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:10px;">
+                <span style="color:#ff4b4b;">0 &nbsp; {g_name}</span>
+                <span style="color:#8b949e;font-size:11px;">Torschüsse 0:0 • Ecken 0:0 • Ball 50%:50%</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:4px;">
+                <span style="color:#2998ff;">0%</span>
+                <span style="color:#ff4b4b;">0%</span>
+              </div>
+              <div style="height:6px;background:#1b242c;border-radius:4px;"></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        return
+
+    raw_pts = get_global_mom_history().setdefault(eid, [])
+    if not raw_pts:
         raw_pts.append({
             "min": cur_min,
             "dh": int(item.get("druck_heim", 0) or 0),
