@@ -954,7 +954,7 @@ if st.session_state["alarm_log"]:
     other_decided = other_wins + other_losses
     other_rate = (other_wins / other_decided * 100) if other_decided > 0 else 0.0
 
-    with st.expander("🎯 Auswertung Dominanz-Filter (|H − G| ≥ 15)", expanded=True):
+    with st.expander("🎯 Detail-Auswertung: Dominanz, Halbzeit & Trend", expanded=True):
         d1, d2, d3, d4 = st.columns(4)
         d1.metric("🔥 Signale (|H − G| ≥ 15)", len(dom15_logs))
         d2.metric("✅ Treffer (|H − G| ≥ 15)", f"{dom15_wins} / {dom15_decided}")
@@ -965,6 +965,49 @@ if st.session_state["alarm_log"]:
         )
         d4.metric("📊 Vergleich < 15", f"{other_rate:.1f} % ({other_wins}/{other_decided})")
 
+        def _stat_pair(subset):
+            w = sum(1 for r in subset if str(r.get("Ergebnis", "")).startswith("✅"))
+            l = sum(1 for r in subset if str(r.get("Ergebnis", "")).startswith("❌"))
+            dec = w + l
+            return w, dec, ((w / dec * 100) if dec > 0 else 0.0)
+
+        def _parse_trend(row):
+            m = re.search(r"([+-]?\d+)", str(row.get("Trend", "")))
+            return int(m.group(1)) if m else 0
+
+        hz1_logs = [r for r in all_logs if "1. HZ" in str(r.get("Tipp", ""))]
+        hz2_logs = [r for r in all_logs if "1. HZ" not in str(r.get("Tipp", ""))]
+        hz1_w, hz1_d, hz1_r = _stat_pair(hz1_logs)
+        hz2_w, hz2_d, hz2_r = _stat_pair(hz2_logs)
+
+        tr_hi_logs = [r for r in all_logs if _parse_trend(r) >= 15]
+        tr_lo_logs = [r for r in all_logs if _parse_trend(r) < 15]
+        tr_hi_w, tr_hi_d, tr_hi_r = _stat_pair(tr_hi_logs)
+        tr_lo_w, tr_lo_d, tr_lo_r = _stat_pair(tr_lo_logs)
+
+        dom25_logs = [r for r in dom_valid_logs if _parse_dom_diff(r)[0] >= 25]
+        dom25_w, dom25_d, dom25_r = _stat_pair(dom25_logs)
+
+        win_quotes = []
+        for r in all_logs:
+            if str(r.get("Ergebnis", "")).startswith("✅"):
+                try:
+                    win_quotes.append(float(str(r.get("Quote", "0")).replace(",", ".")))
+                except Exception:
+                    pass
+        avg_q = (sum(win_quotes) / len(win_quotes)) if win_quotes else 0.0
+
+        h1, h2, h3, h4 = st.columns(4)
+        h1.metric("⏱️ 1. HZ Quote", f"{hz1_r:.1f} %", delta=f"{hz1_r - hz2_r:+.1f} % vs. 2. HZ" if (hz1_d > 0 and hz2_d > 0) else None)
+        h2.metric("✅ 1. HZ Treffer", f"{hz1_w} / {hz1_d}")
+        h3.metric("⏱️ 2. HZ Quote", f"{hz2_r:.1f} %")
+        h4.metric("✅ 2. HZ Treffer", f"{hz2_w} / {hz2_d}")
+
+        t1, t2, t3, t4 = st.columns(4)
+        t1.metric("📈 Trend ≥ +15 %", f"{tr_hi_r:.1f} % ({tr_hi_w}/{tr_hi_d})")
+        t2.metric("📉 Trend < +15 %", f"{tr_lo_r:.1f} % ({tr_lo_w}/{tr_lo_d})")
+        t3.metric("💪 Dominanz ≥ 25", f"{dom25_r:.1f} % ({dom25_w}/{dom25_d})")
+        t4.metric("💰 Ø Treffer-Quote", f"{avg_q:.2f}")
     with st.expander("📂 Verlaufstabelle & CSV-Export anzeigen", expanded=False):
         view_cols = (
             "Datum",
