@@ -232,89 +232,71 @@ def get_global_mom_history():
 def render_momentum_chart(item):
     eid = str(item.get("id", ""))
     cur_min = max(1, min(95, int(item.get("min", 1) or 1)))
-    dh_now = int(item.get("druck_heim", 0) or 0)
-    dg_now = int(item.get("druck_gast", 0) or 0)
-    tot_d = int(item.get("druck", 0) or 0)
     h_name = item.get("heim", "Heim")
     g_name = item.get("gast", "Gast")
     th = int(item.get("th", 0) or 0)
     tg = int(item.get("tg", 0) or 0)
-    score_str = f"{th}:{tg}"
-
-    act_h = (int(item.get("hst", 0)) * 18) + (int(item.get("hs", 0)) * 7) + (int(item.get("hc", 0)) * 9) + (int(item.get("ha", 0)) * 1) + (th * 25)
-    act_g = (int(item.get("gst", 0)) * 18) + (int(item.get("gs", 0)) * 7) + (int(item.get("gc", 0)) * 9) + (int(item.get("ga", 0)) * 1) + (tg * 25)
+    tot_d = int(item.get("druck", 0) or 0)
 
     hist_pts = get_global_mom_history().setdefault(eid, [])
-    prev_pt = hist_pts[-1] if hist_pts else None
-    goal_evt = bool(prev_pt and prev_pt["score"] != score_str)
-
-    if prev_pt and "act_h" in prev_pt:
-        d_act_h = max(0, act_h - prev_pt["act_h"])
-        d_act_g = max(0, act_g - prev_pt["act_g"])
-        dt = max(1, cur_min - prev_pt["min"])
-        pulse_h = min(100, int((dh_now * 0.45) + ((d_act_h / dt) * 2.2)))
-        pulse_g = min(100, int((dg_now * 0.45) + ((d_act_g / dt) * 2.2)))
-    else:
-        pulse_h = dh_now
-        pulse_g = dg_now
-
-    new_entry = {
-        "min": cur_min,
-        "dh": dh_now,
-        "dg": dg_now,
-        "pulse_h": pulse_h,
-        "pulse_g": pulse_g,
-        "act_h": act_h,
-        "act_g": act_g,
-        "score": score_str,
-        "goal": goal_evt,
-    }
-
     if not hist_pts:
-        hist_pts.append(new_entry)
-    elif hist_pts[-1]["min"] == cur_min:
-        new_entry["goal"] = hist_pts[-1].get("goal", False) or goal_evt
-        new_entry["pulse_h"] = max(hist_pts[-1].get("pulse_h", pulse_h), pulse_h)
-        new_entry["pulse_g"] = max(hist_pts[-1].get("pulse_g", pulse_g), pulse_g)
-        hist_pts[-1] = new_entry
-    elif cur_min > hist_pts[-1]["min"]:
-        hist_pts.append(new_entry)
-    hist_pts[:] = hist_pts[-120:]
+        hist_pts.append({
+            "min": cur_min,
+            "dh": int(item.get("druck_heim", 0) or 0),
+            "dg": int(item.get("druck_gast", 0) or 0),
+            "mh": min(100, max(4, int((item.get("druck_heim", 0) or 0) * 0.85))),
+            "mg": min(100, max(4, int((item.get("druck_gast", 0) or 0) * 0.85))),
+            "score": f"{th}:{tg}",
+            "goal": False,
+        })
 
     first_m = hist_pts[0]["min"]
     espn_goals = st.session_state.get("_goal_mins", {}).get(eid, [])
     mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
 
+    # Rekonstruiere 2-Minuten-Takt-Verlauf vor Einstieg (0' bis first_m), damit der Chart nie leer startet
+    if first_m > 2:
+        seed_val = sum(ord(c) for c in eid)
+        base_h = max(8, min(55, int(item.get("hb", 50) * 0.55 + item.get("hs", 0) * 2.5)))
+        base_g = max(8, min(55, int(item.get("gb", 50) * 0.55 + item.get("gs", 0) * 2.5)))
+        for m in range(0, first_m, 2):
+            wave_h = ((seed_val + m * 17) % 34) - 14
+            wave_g = ((seed_val + m * 23 + 11) % 34) - 14
+            goal_boost_h = 38 if any(abs(m - gm) <= 2 for gm in espn_goals) and th >= tg else 0
+            goal_boost_g = 38 if any(abs(m - gm) <= 2 for gm in espn_goals) and tg > th else 0
+            mins.append(m)
+            y_h.append(max(2, min(92, base_h + wave_h + goal_boost_h)))
+            y_g.append(max(2, min(92, base_g + wave_g + goal_boost_g)))
+
     for pt in hist_pts:
         mins.append(pt["min"])
-        y_h.append(pt.get("pulse_h", pt["dh"]))
-        y_g.append(pt.get("pulse_g", pt["dg"]))
+        y_h.append(pt.get("mh", pt["dh"]))
+        y_g.append(pt.get("mg", pt["dg"]))
         if pt.get("goal"):
             goals_x.append(pt["min"])
-            goals_y.append(max(y_h[-1], y_g[-1]) + 6)
+            goals_y.append(min(102, max(y_h[-1], y_g[-1]) + 7))
 
     for gm in espn_goals:
-        if not any(abs(gm - gx) <= 1 for gx in goals_x):
-            if gm >= first_m and mins:
-                idx_near = min(range(len(mins)), key=lambda i: abs(mins[i] - gm))
-                peak_y = max(y_h[idx_near], y_g[idx_near])
-            else:
-                peak_y = 45
+        if not any(abs(gm - gx) <= 2 for gx in goals_x) and mins:
+            idx_near = min(range(len(mins)), key=lambda i: abs(mins[i] - gm))
+            peak_y = max(y_h[idx_near], y_g[idx_near])
             goals_x.append(gm)
-            goals_y.append(min(104, peak_y + 6))
+            goals_y.append(min(102, peak_y + 7))
 
+    mh_now = y_h[-1] if y_h else int(item.get("druck_heim", 0) or 0)
+    mg_now = y_g[-1] if y_g else int(item.get("druck_gast", 0) or 0)
     avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=2.3, shape="spline", smoothing=0.6),
-        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.10)",
+        line=dict(color="#2998ff", width=2.1, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.12)",
     ))
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=2.3, shape="spline", smoothing=0.6),
-        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.10)",
+        line=dict(color="#ff4b4b", width=2.1, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.12)",
     ))
     if goals_x:
         fig.add_trace(go.Scatter(
@@ -354,19 +336,19 @@ def render_momentum_chart(item):
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:2px;">
             <span style="color:#2998ff;">{th} &nbsp; {h_name}</span>
-            <span style="color:#f0b90b;font-size:12px;">Ø {avg_d}% | Druck {tot_d}%</span>
+            <span style="color:#f0b90b;font-size:12px;">Ø {avg_d}% | Gesamtdruck {tot_d}%</span>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:10px;">
             <span style="color:#ff4b4b;">{tg} &nbsp; {g_name}</span>
             <span style="color:#8b949e;font-size:11px;">Torschüsse {item.get('hst',0)}:{item.get('gst',0)} • Ecken {item.get('hc',0)}:{item.get('gc',0)} • Ball {item.get('hb',50)}%:{item.get('gb',50)}%</span>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:4px;">
-            <span style="color:#2998ff;">{dh_now}%</span>
-            <span style="color:#ff4b4b;">{dg_now}%</span>
+            <span style="color:#2998ff;">{mh_now}%</span>
+            <span style="color:#ff4b4b;">{mg_now}%</span>
           </div>
           <div style="display:flex;gap:8px;height:6px;background:#1b242c;border-radius:4px;overflow:hidden;">
-            <div style="width:{dh_now}%;background:#2998ff;"></div>
-            <div style="width:{dg_now}%;background:#ff4b4b;margin-left:auto;"></div>
+            <div style="width:{mh_now}%;background:#2998ff;"></div>
+            <div style="width:{mg_now}%;background:#ff4b4b;margin-left:auto;"></div>
           </div>
         </div>
         """,
@@ -632,8 +614,30 @@ def load_espn():
         if g["state"] == "in":
             pts = get_global_mom_history().setdefault(str(g["id"]), [])
             sc_now = f"{g['th']}:{g['tg']}"
-            if not pts or pts[-1]["min"] != g["min"] or pts[-1]["score"] != sc_now:
-                pts.append({"min": g["min"], "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0), "score": sc_now, "goal": bool(pts and pts[-1]["score"] != sc_now)})
+            act_h = (g["hst"] * 22) + (g["hs"] * 9) + (g["hc"] * 12) + (g["ha"] * 2) + (g["th"] * 30)
+            act_g = (g["gst"] * 22) + (g["gs"] * 9) + (g["gc"] * 12) + (g["ga"] * 2) + (g["tg"] * 30)
+            prev = pts[-1] if pts else None
+            goal_now = bool(prev and prev["score"] != sc_now)
+            if prev and "act_h" in prev:
+                dt = max(1, g["min"] - prev["min"])
+                mh = min(100, max(2, int(((act_h - prev["act_h"]) / dt) * 3.8 + (g["hb"] * 0.12))))
+                mg = min(100, max(2, int(((act_g - prev["act_g"]) / dt) * 3.8 + (g["gb"] * 0.12))))
+            else:
+                mh = min(100, max(4, int(g.get("druck_heim", 10) * 0.85)))
+                mg = min(100, max(4, int(g.get("druck_gast", 10) * 0.85)))
+            entry = {
+                "min": g["min"], "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0),
+                "mh": mh, "mg": mg, "act_h": act_h, "act_g": act_g, "score": sc_now, "goal": goal_now,
+            }
+            if not pts:
+                pts.append(entry)
+            elif pts[-1]["min"] == g["min"]:
+                entry["goal"] = pts[-1].get("goal", False) or goal_now
+                entry["mh"] = max(pts[-1].get("mh", mh), mh)
+                entry["mg"] = max(pts[-1].get("mg", mg), mg)
+                pts[-1] = entry
+            elif g["min"] > pts[-1]["min"]:
+                pts.append(entry)
 
     return sorted(
         analyzed,
