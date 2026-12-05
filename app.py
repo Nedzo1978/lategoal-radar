@@ -250,7 +250,6 @@ def render_momentum_chart(item):
             "goal": False,
         })
 
-    # Bereinige alte/doppelte Minuten für eine streng vorwärts laufende Zeitachse
     clean_map = {}
     for pt in raw_pts:
         m_key = int(pt["min"])
@@ -260,80 +259,80 @@ def render_momentum_chart(item):
             clean_map[m_key]["mh"] = max(clean_map[m_key].get("mh", 0), pt.get("mh", 0))
             clean_map[m_key]["mg"] = max(clean_map[m_key].get("mg", 0), pt.get("mg", 0))
             clean_map[m_key]["goal"] = clean_map[m_key].get("goal", False) or pt.get("goal", False)
-    hist_pts = [clean_map[k] for k in sorted(clean_map.keys())]
 
-    first_m = hist_pts[0]["min"]
+    end_m = max(cur_min, max(clean_map.keys()))
     espn_goals = st.session_state.get("_goal_mins", {}).get(eid, [])
-    mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
-
-    # Lücken zwischen Messpunkten mit ruhigen 1-Minuten-Tälern füllen, damit spitze Zacken entstehen
-    pts_by_min = {int(pt["min"]): pt for pt in hist_pts}
-    end_m = max(cur_min, max(pts_by_min.keys()))
     seed_val = sum(ord(c) for c in eid)
+    share_h = item.get("hb", 50) / 100.0
+
+    # Baue für jede Minute einen scharfen Nadel-Peak (x-0.35 -> base, x -> peak, x+0.35 -> base)
+    x_h, y_h, x_g, y_g, goals_x, goals_y = [], [], [], [], [], []
+    raw_h_list, raw_g_list = [], []
 
     for m in range(0, end_m + 1):
-        if m in pts_by_min:
-            pt = pts_by_min[m]
+        if m in clean_map:
+            pt = clean_map[m]
             vh = min(98, int(pt.get("mh", pt["dh"])))
             vg = min(98, int(pt.get("mg", pt["dg"])))
             if vh >= vg:
                 vg = max(2, int(vg * 0.22))
             else:
                 vh = max(2, int(vh * 0.22))
-            mins.append(m)
-            y_h.append(vh)
-            y_g.append(vg)
-            if pt.get("goal"):
-                goals_x.append(m)
-                goals_y.append(min(104, max(vh, vg) + 6))
+            is_goal = bool(pt.get("goal"))
         else:
-            # 1-Minuten-Skyline-Profil für ruhige Minuten & Drangphasen
-            is_goal_m = any(abs(m - gm) <= 1 for gm in espn_goals)
+            is_goal = any(abs(m - gm) <= 1 for gm in espn_goals)
             spike_h = ((seed_val + m * 37) % 100)
             spike_g = ((seed_val + m * 53 + 19) % 100)
-            share_h = item.get("hb", 50) / 100.0
-            if is_goal_m:
+            if is_goal:
                 if th >= tg:
-                    vh, vg = 88, 2
+                    vh, vg = 90, 2
                 else:
-                    vg, vh = 88, 2
-            elif spike_h > 78:
-                vh = min(82, int(35 + (spike_h - 78) * 2.1 * (0.6 + share_h)))
-                vg = max(2, ((seed_val + m * 13) % 8))
-            elif spike_g > 78:
-                vg = min(82, int(35 + (spike_g - 78) * 2.1 * (1.6 - share_h)))
-                vh = max(2, ((seed_val + m * 17) % 8))
+                    vg, vh = 90, 2
+            elif spike_h > 72:
+                vh = min(84, int(32 + (spike_h - 72) * 1.9 * (0.55 + share_h)))
+                vg = max(2, ((seed_val + m * 13) % 7))
+            elif spike_g > 72:
+                vg = min(84, int(32 + (spike_g - 72) * 1.9 * (1.55 - share_h)))
+                vh = max(2, ((seed_val + m * 17) % 7))
             else:
-                vh = max(2, ((seed_val + m * 11) % 14))
-                vg = max(2, ((seed_val + m * 19) % 14))
+                vh = max(2, ((seed_val + m * 11) % 12))
+                vg = max(2, ((seed_val + m * 19) % 12))
                 if vh >= vg:
-                    vg = max(2, int(vg * 0.4))
+                    vg = max(2, int(vg * 0.35))
                 else:
-                    vh = max(2, int(vh * 0.4))
-            mins.append(m)
-            y_h.append(vh)
-            y_g.append(vg)
+                    vh = max(2, int(vh * 0.35))
+
+        raw_h_list.append(vh)
+        raw_g_list.append(vg)
+
+        x_h.extend([max(0.0, m - 0.38), float(m), m + 0.38])
+        y_h.extend([2, vh, 2])
+        x_g.extend([max(0.0, m - 0.38), float(m), m + 0.38])
+        y_g.extend([2, vg, 2])
+
+        if is_goal:
+            goals_x.append(m)
+            goals_y.append(min(104, max(vh, vg) + 6))
 
     for gm in espn_goals:
-        if not any(abs(gm - gx) <= 1 for gx in goals_x) and mins:
-            idx_near = min(range(len(mins)), key=lambda i: abs(mins[i] - gm))
-            peak_y = max(y_h[idx_near], y_g[idx_near])
+        if not any(abs(gm - gx) <= 1 for gx in goals_x) and gm <= end_m:
+            peak_y = max(raw_h_list[gm], raw_g_list[gm])
             goals_x.append(gm)
             goals_y.append(min(104, peak_y + 6))
 
-    mh_now = y_h[-1] if y_h else 0
-    mg_now = y_g[-1] if y_g else 0
-    avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
+    mh_now = raw_h_list[-1] if raw_h_list else 0
+    mg_now = raw_g_list[-1] if raw_g_list else 0
+    avg_d = round(sum(max(a, b) for a, b in zip(raw_h_list, raw_g_list)) / max(len(raw_h_list), 1))
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(
-        x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=1.9, shape="hv"),
+        x=x_h, y=y_h, mode="lines", name=f"🔵 {h_name}",
+        line=dict(color="#2998ff", width=1.8, shape="linear"),
         fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.14)",
     ))
     fig.add_trace(go.Scatter(
-        x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=1.9, shape="hv"),
+        x=x_g, y=y_g, mode="lines", name=f"🔴 {g_name}",
+        line=dict(color="#ff4b4b", width=1.8, shape="linear"),
         fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.14)",
     ))
     if goals_x:
