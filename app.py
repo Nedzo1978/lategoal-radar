@@ -386,7 +386,7 @@ def render_momentum_chart(item):
         """,
         unsafe_allow_html=True,
     )
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key=f"mom_chart_{eid}")
 def get_stats(code, eid):
     try:
         data = requests.get(f"{BASE_URL}/{code}/summary?event={eid}", timeout=6).json()
