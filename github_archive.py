@@ -153,7 +153,7 @@ def load_archive_rows():
             if new_done and not old_done:
                 dedup[sig] = r
     clean_rows = list(dedup.values())
-    clean_rows.sort(key=lambda r: (r.get("Datum", ""), r.get("Uhrzeit", "")), reverse=True)
+    clean_rows.sort(key=lambda r: (r.get("Datum", ""), r.get("Uhrzeit", "")), reverse=False)
     return clean_rows
 
 def sync_completed_alarms(alarm_log):
