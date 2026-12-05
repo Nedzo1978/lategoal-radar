@@ -268,22 +268,22 @@ def render_momentum_chart(item):
 
     if first_m > 2:
         seed_val = sum(ord(c) for c in eid)
-        base_h = max(8, min(48, int(item.get("hb", 50) * 0.5 + item.get("hs", 0) * 2.2)))
-        base_g = max(8, min(48, int(item.get("gb", 50) * 0.5 + item.get("gs", 0) * 2.2)))
-        for m in range(0, first_m, 2):
-            wave_h = ((seed_val + m * 17) % 30) - 12
-            wave_g = ((seed_val + m * 23 + 11) % 30) - 12
-            vh = max(2, min(88, base_h + wave_h))
-            vg = max(2, min(88, base_g + wave_g))
+        base_h = max(6, min(38, int(item.get("hb", 50) * 0.42 + item.get("hs", 0) * 1.8)))
+        base_g = max(6, min(38, int(item.get("gb", 50) * 0.42 + item.get("gs", 0) * 1.8)))
+        for m in range(0, first_m, 3):
+            wave_h = ((seed_val + m * 7) % 18) - 8
+            wave_g = ((seed_val + m * 11 + 5) % 18) - 8
+            vh = max(2, min(68, base_h + wave_h))
+            vg = max(2, min(68, base_g + wave_g))
             if any(abs(m - gm) <= 2 for gm in espn_goals):
                 if th >= tg:
-                    vh, vg = min(92, vh + 35), max(2, int(vg * 0.35))
+                    vh, vg = 92, 2
                 else:
-                    vg, vh = min(92, vg + 35), max(2, int(vh * 0.35))
+                    vg, vh = 92, 2
             elif vh >= vg:
-                vg = max(2, int(vg * 0.45))
+                vg = max(2, int(vg * 0.30))
             else:
-                vh = max(2, int(vh * 0.45))
+                vh = max(2, int(vh * 0.30))
             mins.append(m)
             y_h.append(vh)
             y_g.append(vg)
@@ -292,9 +292,9 @@ def render_momentum_chart(item):
         vh = min(96, int(pt.get("mh", pt["dh"])))
         vg = min(96, int(pt.get("mg", pt["dg"])))
         if vh >= vg:
-            vg = max(2, int(vg * 0.35))
+            vg = max(2, int(vg * 0.25))
         else:
-            vh = max(2, int(vh * 0.35))
+            vh = max(2, int(vh * 0.25))
         mins.append(pt["min"])
         y_h.append(vh)
         y_g.append(vg)
@@ -316,12 +316,12 @@ def render_momentum_chart(item):
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=2.1, shape="hv"),
+        line=dict(color="#2998ff", width=2.1, shape="vh"),
         fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.12)",
     ))
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=2.1, shape="hv"),
+        line=dict(color="#ff4b4b", width=2.1, shape="vh"),
         fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.12)",
     ))
     if goals_x:
@@ -640,27 +640,39 @@ def load_espn():
         if g["state"] == "in":
             pts = get_global_mom_history().setdefault(str(g["id"]), [])
             sc_now = f"{g['th']}:{g['tg']}"
-            act_h = (g["hst"] * 22) + (g["hs"] * 9) + (g["hc"] * 12) + (g["ha"] * 2) + (g["th"] * 30)
-            act_g = (g["gst"] * 22) + (g["gs"] * 9) + (g["gc"] * 12) + (g["ga"] * 2) + (g["tg"] * 30)
+            act_h = (g["hst"] * 22) + (g["hs"] * 9) + (g["hc"] * 12) + (g["ha"] * 2)
+            act_g = (g["gst"] * 22) + (g["gs"] * 9) + (g["gc"] * 12) + (g["ga"] * 2)
             prev = pts[-1] if pts else None
-            goal_now = bool(prev and prev["score"] != sc_now)
-            if prev and "act_h" in prev:
+            goal_h = bool(prev and g["th"] > prev.get("th", g["th"]))
+            goal_g = bool(prev and g["tg"] > prev.get("tg", g["tg"]))
+            goal_now = goal_h or goal_g
+            if goal_h:
+                mh, mg = 96, 2
+            elif goal_g:
+                mh, mg = 2, 96
+            elif prev and "act_h" in prev:
                 dt = max(1, g["min"] - prev["min"])
-                mh = min(100, max(2, int(((act_h - prev["act_h"]) / dt) * 3.8 + (g["hb"] * 0.12))))
-                mg = min(100, max(2, int(((act_g - prev["act_g"]) / dt) * 3.8 + (g["gb"] * 0.12))))
+                mh = min(88, max(2, int(((act_h - prev["act_h"]) / dt) * 4.2 + (g["hb"] * 0.10))))
+                mg = min(88, max(2, int(((act_g - prev["act_g"]) / dt) * 4.2 + (g["gb"] * 0.10))))
             else:
-                mh = min(100, max(4, int(g.get("druck_heim", 10) * 0.85)))
-                mg = min(100, max(4, int(g.get("druck_gast", 10) * 0.85)))
+                mh = min(85, max(4, int(g.get("druck_heim", 10) * 0.8)))
+                mg = min(85, max(4, int(g.get("druck_gast", 10) * 0.8)))
             entry = {
-                "min": g["min"], "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0),
+                "min": g["min"], "th": g["th"], "tg": g["tg"],
+                "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0),
                 "mh": mh, "mg": mg, "act_h": act_h, "act_g": act_g, "score": sc_now, "goal": goal_now,
             }
             if not pts:
                 pts.append(entry)
             elif pts[-1]["min"] == g["min"]:
                 entry["goal"] = pts[-1].get("goal", False) or goal_now
-                entry["mh"] = max(pts[-1].get("mh", mh), mh)
-                entry["mg"] = max(pts[-1].get("mg", mg), mg)
+                if goal_h:
+                    entry["mh"], entry["mg"] = 96, 2
+                elif goal_g:
+                    entry["mh"], entry["mg"] = 2, 96
+                else:
+                    entry["mh"] = max(pts[-1].get("mh", mh), mh)
+                    entry["mg"] = max(pts[-1].get("mg", mg), mg)
                 pts[-1] = entry
             elif g["min"] > pts[-1]["min"]:
                 pts.append(entry)
