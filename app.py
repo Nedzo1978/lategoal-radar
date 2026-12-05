@@ -276,6 +276,20 @@ def render_momentum_chart(item):
             peak_y = max(y_h[idx_near], y_g[idx_near]) if mins else 50
             goals_x.append(gm)
             goals_y.append(min(104, peak_y + 6))
+            
+    avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
+        line=dict(color="#2998ff", width=2.3, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.09)",
+    ))
+    fig.add_trace(go.Scatter(
+        x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
+        line=dict(color="#ff4b4b", width=2.3, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.09)",
+    ))
     if goals_x:
         fig.add_trace(go.Scatter(
             x=goals_x, y=goals_y, mode="text", text=["⚽"] * len(goals_x),
