@@ -230,12 +230,12 @@ def calc_trend(eid, d, state):
 
 def get_stats(code, eid):
     try:
-        teams = (
-            requests.get(f"{BASE_URL}/{code}/summary?event={eid}", timeout=6)
-            .json()
-            .get("boxscore", {})
-            .get("teams", ())
-        )
+        data = requests.get(f"{BASE_URL}/{code}/summary?event={eid}", timeout=6).json()
+        hdr_lg = data.get("header", {}).get("league", {})
+        real_lg = (hdr_lg.get("name") or hdr_lg.get("shortName") or "").strip()
+        if real_lg and real_lg.lower() not in ("all", "international", "weltweit / pokale", "soccer"):
+            st.session_state.setdefault("_real_leagues", {})[str(eid)] = real_lg
+        teams = data.get("boxscore", {}).get("teams", ())
         return tuple(
             {
                 i["name"]: i.get("displayValue", "0")
@@ -251,7 +251,12 @@ def analyze(ev):
     comp = next(iter(ev["competitions"]))
     comps_tuple = tuple(comp["competitors"])
     ch, ca = next(iter(comps_tuple)), comps_tuple[-1]
-    ln, lc = ev.get("_liga_label") or ev.get("league", {}).get(
+    ln = st.session_state.get("_real_leagues", {}).get(str(ev["id"])) or ev.get("_liga_label") or "International"
+    lc = ev.get("league", {}).get("slug") or "all"
+    det, state = (
+        ev["status"]["type"]["shortDetail"],
+        ev["status"]["type"]["state"],
+
         "name"
     ) or "International", ev.get("league", {}).get("slug") or "all"
     det, state = (
@@ -268,6 +273,7 @@ def analyze(ev):
     heim, gast = ch["team"]["displayName"], ca["team"]["displayName"]
     th, tg = num(ch.get("score", 0)), num(ca.get("score", 0))
     sh, sa = get_stats(lc, ev["id"])
+    ln = st.session_state.get("_real_leagues", {}).get(str(ev["id"])) or ev.get("_liga_label") or "International"
     sm = get_sportmonks_boost(heim, gast) if state == "in" else None
     sm_h = sm["h"] if sm else {}
     sm_a = sm["a"] if sm else {}
@@ -402,18 +408,19 @@ def load_espn():
         try:
             r = requests.get(
                 f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=8
-            )
-            if r.status_code != 200:
-                return ()
-            out = []
-            for e in r.json().get("events", ()):
-                if code == "all":
-                    lg_name = (e.get("league") or {}).get("name") or label
-                    e["_liga_label"] = f"🌍 {lg_name}"
+            ).json()
+            evs = r.get("events", ())
+            for ev in evs:
+                real_lg = (
+                    ev.get("league", {}).get("name")
+                    or ev.get("league", {}).get("shortName")
+                    or ev.get("season", {}).get("slug", "").replace("-", " ").title()
+                )
+                if real_lg and real_lg.strip().lower() not in ("all", "international", "weltweit / pokale", "soccer"):
+                    ev["_liga_label"] = real_lg.strip()
                 else:
-                    e["_liga_label"] = label
-                out.append(e)
-            return out
+                    ev["_liga_label"] = label
+            return evs
         except Exception:
             return ()
 
