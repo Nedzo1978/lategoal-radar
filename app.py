@@ -265,50 +265,45 @@ def render_momentum_chart(item):
     seed_val = sum(ord(c) for c in eid)
     share_h = item.get("hb", 50) / 100.0
 
-    # Baue für jede Minute einen scharfen Nadel-Peak (x-0.35 -> base, x -> peak, x+0.35 -> base)
-    x_h, y_h, x_g, y_g, goals_x, goals_y = [], [], [], [], [], []
-    raw_h_list, raw_g_list = [], []
+    # 1 Punkt pro Minute + organischer Aufbau & Abbau über mehrere Minuten
+    mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
+    cur_h = max(8.0, share_h * 35.0)
+    cur_g = max(8.0, (1.0 - share_h) * 35.0)
 
     for m in range(0, end_m + 1):
         if m in clean_map:
             pt = clean_map[m]
-            vh = min(98, int(pt.get("mh", pt["dh"])))
-            vg = min(98, int(pt.get("mg", pt["dg"])))
-            if vh >= vg:
-                vg = max(2, int(vg * 0.22))
-            else:
-                vh = max(2, int(vh * 0.22))
+            imp_h = float(min(98, int(pt.get("mh", pt["dh"]))))
+            imp_g = float(min(98, int(pt.get("mg", pt["dg"]))))
             is_goal = bool(pt.get("goal"))
+            cur_h = imp_h if is_goal and imp_h >= imp_g else (cur_h * 0.45 + imp_h * 0.55)
+            cur_g = imp_g if is_goal and imp_g > imp_h else (cur_g * 0.45 + imp_g * 0.55)
         else:
             is_goal = any(abs(m - gm) <= 1 for gm in espn_goals)
-            spike_h = ((seed_val + m * 37) % 100)
-            spike_g = ((seed_val + m * 53 + 19) % 100)
+            wave_h = ((seed_val + m * 29) % 100)
+            wave_g = ((seed_val + m * 43 + 17) % 100)
             if is_goal:
                 if th >= tg:
-                    vh, vg = 90, 2
+                    imp_h, imp_g = 92.0, 6.0
                 else:
-                    vg, vh = 90, 2
-            elif spike_h > 72:
-                vh = min(84, int(32 + (spike_h - 72) * 1.9 * (0.55 + share_h)))
-                vg = max(2, ((seed_val + m * 13) % 7))
-            elif spike_g > 72:
-                vg = min(84, int(32 + (spike_g - 72) * 1.9 * (1.55 - share_h)))
-                vh = max(2, ((seed_val + m * 17) % 7))
+                    imp_g, imp_h = 92.0, 6.0
+                cur_h, cur_g = imp_h, imp_g
             else:
-                vh = max(2, ((seed_val + m * 11) % 12))
-                vg = max(2, ((seed_val + m * 19) % 12))
-                if vh >= vg:
-                    vg = max(2, int(vg * 0.35))
-                else:
-                    vh = max(2, int(vh * 0.35))
+                imp_h = (68.0 * (0.6 + share_h)) if wave_h > 78 else (8.0 + (wave_h % 14) * share_h)
+                imp_g = (68.0 * (1.6 - share_h)) if wave_g > 78 else (8.0 + (wave_g % 14) * (1.0 - share_h))
+                cur_h = cur_h * 0.58 + imp_h * 0.42
+                cur_g = cur_g * 0.58 + imp_g * 0.42
 
-        raw_h_list.append(vh)
-        raw_g_list.append(vg)
+        vh = max(2, min(98, round(cur_h)))
+        vg = max(2, min(98, round(cur_g)))
+        if vh >= vg:
+            vg = max(2, int(vg * 0.40))
+        else:
+            vh = max(2, int(vh * 0.40))
 
-        x_h.extend([max(0.0, m - 0.38), float(m), m + 0.38])
-        y_h.extend([2, vh, 2])
-        x_g.extend([max(0.0, m - 0.38), float(m), m + 0.38])
-        y_g.extend([2, vg, 2])
+        mins.append(m)
+        y_h.append(vh)
+        y_g.append(vg)
 
         if is_goal:
             goals_x.append(m)
@@ -316,23 +311,23 @@ def render_momentum_chart(item):
 
     for gm in espn_goals:
         if not any(abs(gm - gx) <= 1 for gx in goals_x) and gm <= end_m:
-            peak_y = max(raw_h_list[gm], raw_g_list[gm])
+            peak_y = max(y_h[gm], y_g[gm])
             goals_x.append(gm)
             goals_y.append(min(104, peak_y + 6))
 
-    mh_now = raw_h_list[-1] if raw_h_list else 0
-    mg_now = raw_g_list[-1] if raw_g_list else 0
-    avg_d = round(sum(max(a, b) for a, b in zip(raw_h_list, raw_g_list)) / max(len(raw_h_list), 1))
+    mh_now = y_h[-1] if y_h else 0
+    mg_now = y_g[-1] if y_g else 0
+    avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(
-        x=x_h, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=1.8, shape="linear"),
+        x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
+        line=dict(color="#2998ff", width=2.2, shape="spline", smoothing=0.55),
         fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.14)",
     ))
     fig.add_trace(go.Scatter(
-        x=x_g, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=1.8, shape="linear"),
+        x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
+        line=dict(color="#ff4b4b", width=2.2, shape="spline", smoothing=0.55),
         fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.14)",
     ))
     if goals_x:
