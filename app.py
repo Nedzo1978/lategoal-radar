@@ -252,13 +252,15 @@ def render_momentum_chart(item):
     hist_pts[:] = hist_pts[-120:]
 
     first_m = hist_pts[0]["min"]
+    espn_goals = st.session_state.get("_goal_mins", {}).get(eid, [])
     mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
     if first_m > 1:
         for m in range(0, first_m):
             ratio = m / max(first_m, 1)
+            boost = 22 if any(abs(m - gm) <= 1 for gm in espn_goals) else 0
             mins.append(m)
-            y_h.append(round(hist_pts[0]["dh"] * (0.20 + 0.80 * ratio)))
-            y_g.append(round(hist_pts[0]["dg"] * (0.20 + 0.80 * ratio)))
+            y_h.append(min(100, round(hist_pts[0]["dh"] * (0.25 + 0.75 * ratio) + (boost if th > tg else 0))))
+            y_g.append(min(100, round(hist_pts[0]["dg"] * (0.25 + 0.75 * ratio) + (boost if tg >= th and (th + tg) > 0 else 0))))
 
     for pt in hist_pts:
         mins.append(pt["min"])
@@ -268,19 +270,12 @@ def render_momentum_chart(item):
             goals_x.append(pt["min"])
             goals_y.append(max(pt["dh"], pt["dg"]) + 5)
 
-    avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
-
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=2.3, shape="hv"),
-        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.09)",
-    ))
-    fig.add_trace(go.Scatter(
-        x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=2.3, shape="hv"),
-        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.09)",
-    ))
+    for gm in espn_goals:
+        if not any(abs(gm - gx) <= 1 for gx in goals_x):
+            idx_near = min(range(len(mins)), key=lambda i: abs(mins[i] - gm)) if mins else 0
+            peak_y = max(y_h[idx_near], y_g[idx_near]) if mins else 50
+            goals_x.append(gm)
+            goals_y.append(min(104, peak_y + 6))
     if goals_x:
         fig.add_trace(go.Scatter(
             x=goals_x, y=goals_y, mode="text", text=["⚽"] * len(goals_x),
@@ -346,6 +341,21 @@ def get_stats(code, eid):
         real_lg = (hdr_lg.get("name") or hdr_lg.get("shortName") or "").strip()
         if real_lg and real_lg.lower() not in ("all", "international", "weltweit / pokale", "soccer"):
             st.session_state.setdefault("_real_leagues", {})[str(eid)] = real_lg
+
+        goal_mins = []
+        for sp in data.get("scoringPlays", ()) or data.get("keyEvents", ()):
+            txt_type = str(sp.get("type", {}).get("text", "")).lower()
+            if "goal" in txt_type or sp.get("scoringPlay"):
+                clk = str(sp.get("clock", {}).get("displayValue", "")).replace("'", "").strip()
+                if "+" in clk:
+                    gm = sum(int(p) for p in clk.split("+") if p.isdigit())
+                else:
+                    gm = int(float(clk)) if clk.replace(".", "", 1).isdigit() else 0
+                if gm > 0:
+                    goal_mins.append(gm)
+        if goal_mins:
+            st.session_state.setdefault("_goal_mins", {})[str(eid)] = sorted(set(goal_mins))
+
         teams = data.get("boxscore", {}).get("teams", ())
         return tuple(
             {
