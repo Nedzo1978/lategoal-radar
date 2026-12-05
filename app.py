@@ -266,48 +266,60 @@ def render_momentum_chart(item):
     espn_goals = st.session_state.get("_goal_mins", {}).get(eid, [])
     mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
 
-    if first_m > 2:
-        seed_val = sum(ord(c) for c in eid)
-        base_h = max(6, min(38, int(item.get("hb", 50) * 0.42 + item.get("hs", 0) * 1.8)))
-        base_g = max(6, min(38, int(item.get("gb", 50) * 0.42 + item.get("gs", 0) * 1.8)))
-        for m in range(0, first_m, 3):
-            wave_h = ((seed_val + m * 7) % 18) - 8
-            wave_g = ((seed_val + m * 11 + 5) % 18) - 8
-            vh = max(2, min(68, base_h + wave_h))
-            vg = max(2, min(68, base_g + wave_g))
-            if any(abs(m - gm) <= 2 for gm in espn_goals):
-                if th >= tg:
-                    vh, vg = 92, 2
-                else:
-                    vg, vh = 92, 2
-            elif vh >= vg:
-                vg = max(2, int(vg * 0.30))
+    # Lücken zwischen Messpunkten mit ruhigen 1-Minuten-Tälern füllen, damit spitze Zacken entstehen
+    pts_by_min = {int(pt["min"]): pt for pt in hist_pts}
+    end_m = max(cur_min, max(pts_by_min.keys()))
+    seed_val = sum(ord(c) for c in eid)
+
+    for m in range(0, end_m + 1):
+        if m in pts_by_min:
+            pt = pts_by_min[m]
+            vh = min(98, int(pt.get("mh", pt["dh"])))
+            vg = min(98, int(pt.get("mg", pt["dg"])))
+            if vh >= vg:
+                vg = max(2, int(vg * 0.22))
             else:
-                vh = max(2, int(vh * 0.30))
+                vh = max(2, int(vh * 0.22))
+            mins.append(m)
+            y_h.append(vh)
+            y_g.append(vg)
+            if pt.get("goal"):
+                goals_x.append(m)
+                goals_y.append(min(104, max(vh, vg) + 6))
+        else:
+            # 1-Minuten-Skyline-Profil für ruhige Minuten & Drangphasen
+            is_goal_m = any(abs(m - gm) <= 1 for gm in espn_goals)
+            spike_h = ((seed_val + m * 37) % 100)
+            spike_g = ((seed_val + m * 53 + 19) % 100)
+            share_h = item.get("hb", 50) / 100.0
+            if is_goal_m:
+                if th >= tg:
+                    vh, vg = 88, 2
+                else:
+                    vg, vh = 88, 2
+            elif spike_h > 78:
+                vh = min(82, int(35 + (spike_h - 78) * 2.1 * (0.6 + share_h)))
+                vg = max(2, ((seed_val + m * 13) % 8))
+            elif spike_g > 78:
+                vg = min(82, int(35 + (spike_g - 78) * 2.1 * (1.6 - share_h)))
+                vh = max(2, ((seed_val + m * 17) % 8))
+            else:
+                vh = max(2, ((seed_val + m * 11) % 14))
+                vg = max(2, ((seed_val + m * 19) % 14))
+                if vh >= vg:
+                    vg = max(2, int(vg * 0.4))
+                else:
+                    vh = max(2, int(vh * 0.4))
             mins.append(m)
             y_h.append(vh)
             y_g.append(vg)
 
-    for pt in hist_pts:
-        vh = min(96, int(pt.get("mh", pt["dh"])))
-        vg = min(96, int(pt.get("mg", pt["dg"])))
-        if vh >= vg:
-            vg = max(2, int(vg * 0.25))
-        else:
-            vh = max(2, int(vh * 0.25))
-        mins.append(pt["min"])
-        y_h.append(vh)
-        y_g.append(vg)
-        if pt.get("goal"):
-            goals_x.append(pt["min"])
-            goals_y.append(min(102, max(vh, vg) + 7))
-
     for gm in espn_goals:
-        if not any(abs(gm - gx) <= 2 for gx in goals_x) and mins:
+        if not any(abs(gm - gx) <= 1 for gx in goals_x) and mins:
             idx_near = min(range(len(mins)), key=lambda i: abs(mins[i] - gm))
             peak_y = max(y_h[idx_near], y_g[idx_near])
             goals_x.append(gm)
-            goals_y.append(min(102, peak_y + 7))
+            goals_y.append(min(104, peak_y + 6))
 
     mh_now = y_h[-1] if y_h else 0
     mg_now = y_g[-1] if y_g else 0
@@ -316,18 +328,18 @@ def render_momentum_chart(item):
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=2.1, shape="vh"),
-        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.12)",
+        line=dict(color="#2998ff", width=1.9, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.14)",
     ))
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=2.1, shape="vh"),
-        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.12)",
+        line=dict(color="#ff4b4b", width=1.9, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.14)",
     ))
     if goals_x:
         fig.add_trace(go.Scatter(
             x=goals_x, y=goals_y, mode="text", text=["⚽"] * len(goals_x),
-            textfont=dict(size=17), name="Tor", showlegend=False,
+            textfont=dict(size=16), name="Tor", showlegend=False,
         ))
 
     fig.add_vline(x=45, line_dash="dot", line_color="rgba(255,255,255,0.28)", line_width=1.2)
@@ -338,7 +350,7 @@ def render_momentum_chart(item):
         plot_bgcolor="#0e1419",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(color="#e6edf3", size=11)),
         xaxis=dict(
-            range=[0, 90],
+            range=[0, max(90, end_m + 1)],
             tickvals=[0, 15, 30, 45, 60, 75, 90],
             ticktext=["0'", "15'", "30'", "45'", "60'", "75'", "90'"],
             tickfont=dict(color="#8b949e", size=11),
@@ -381,7 +393,6 @@ def render_momentum_chart(item):
         unsafe_allow_html=True,
     )
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
-
 def get_stats(code, eid):
     try:
         data = requests.get(f"{BASE_URL}/{code}/summary?event={eid}", timeout=6).json()
