@@ -254,13 +254,6 @@ def render_momentum_chart(item):
     first_m = hist_pts[0]["min"]
     espn_goals = st.session_state.get("_goal_mins", {}).get(eid, [])
     mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
-    if first_m > 1:
-        for m in range(0, first_m):
-            ratio = m / max(first_m, 1)
-            boost = 22 if any(abs(m - gm) <= 1 for gm in espn_goals) else 0
-            mins.append(m)
-            y_h.append(min(100, round(hist_pts[0]["dh"] * (0.25 + 0.75 * ratio) + (boost if th > tg else 0))))
-            y_g.append(min(100, round(hist_pts[0]["dg"] * (0.25 + 0.75 * ratio) + (boost if tg >= th and (th + tg) > 0 else 0))))
 
     for pt in hist_pts:
         mins.append(pt["min"])
@@ -272,11 +265,14 @@ def render_momentum_chart(item):
 
     for gm in espn_goals:
         if not any(abs(gm - gx) <= 1 for gx in goals_x):
-            idx_near = min(range(len(mins)), key=lambda i: abs(mins[i] - gm)) if mins else 0
-            peak_y = max(y_h[idx_near], y_g[idx_near]) if mins else 50
+            if gm >= first_m and mins:
+                idx_near = min(range(len(mins)), key=lambda i: abs(mins[i] - gm))
+                peak_y = max(y_h[idx_near], y_g[idx_near])
+            else:
+                peak_y = 45
             goals_x.append(gm)
             goals_y.append(min(104, peak_y + 6))
-            
+
     avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
 
     fig = go.Figure()
@@ -357,7 +353,10 @@ def get_stats(code, eid):
             st.session_state.setdefault("_real_leagues", {})[str(eid)] = real_lg
 
         goal_mins = []
-        for sp in data.get("scoringPlays", ()) or data.get("keyEvents", ()):
+        raw_events = list(data.get("scoringPlays") or data.get("keyEvents") or [])
+        for comp in data.get("header", {}).get("competitions", ()):
+            raw_events.extend(comp.get("details") or [])
+        for sp in raw_events:
             txt_type = str(sp.get("type", {}).get("text", "")).lower()
             if "goal" in txt_type or sp.get("scoringPlay"):
                 clk = str(sp.get("clock", {}).get("displayValue", "")).replace("'", "").strip()
