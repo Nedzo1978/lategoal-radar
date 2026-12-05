@@ -856,14 +856,18 @@ for g in games:
     )
     knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
     quote_ok = min_quote <= g["quote"] <= max_quote
-    dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= min_dom_diff
+    ball_dom = abs(g.get("hb", 50) - g.get("gb", 50)) >= 30
+    dom_ok = (abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= min_dom_diff) or (
+        g["min"] >= 65 and (g["th"] + g["tg"]) == 0 and ball_dom
+    )
+    trend_ok = g["trend"] >= -5
     if (
         im_fenster
         and knapp_ok
         and quote_ok
         and dom_ok
         and g["druck"] >= min_druck
-        and g["trend"] >= 0
+        and trend_ok
     ):
         aktive_alarme.append(g)
 if "bereits_gesprochen_ids" not in st.session_state:
