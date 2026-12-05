@@ -226,7 +226,118 @@ def calc_trend(eid, d, state):
         return 0
     old = [val for t, val in h if 240 <= now - t <= 360]
     return (d - old[-1]) if old else 0
+def render_momentum_chart(item):
+    eid = str(item.get("id", ""))
+    cur_min = max(1, min(95, int(item.get("min", 1) or 1)))
+    dh_now = int(item.get("druck_heim", 0) or 0)
+    dg_now = int(item.get("druck_gast", 0) or 0)
+    tot_d = int(item.get("druck", 0) or 0)
+    h_name = item.get("heim", "Heim")
+    g_name = item.get("gast", "Gast")
+    th = int(item.get("th", 0) or 0)
+    tg = int(item.get("tg", 0) or 0)
+    score_str = f"{th}:{tg}"
 
+    hist_pts = st.session_state.setdefault("mom_history", {}).setdefault(eid, [])
+    last_score = hist_pts[-1]["score"] if hist_pts else score_str
+    goal_evt = score_str != last_score
+    if not hist_pts or hist_pts[-1]["min"] != cur_min or goal_evt:
+        hist_pts.append({
+            "min": cur_min,
+            "dh": dh_now,
+            "dg": dg_now,
+            "score": score_str,
+            "goal": goal_evt,
+        })
+    hist_pts[:] = hist_pts[-120:]
+
+    first_m = hist_pts[0]["min"]
+    mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
+    if first_m > 1:
+        for m in range(0, first_m):
+            ratio = m / max(first_m, 1)
+            mins.append(m)
+            y_h.append(round(hist_pts[0]["dh"] * (0.20 + 0.80 * ratio)))
+            y_g.append(round(hist_pts[0]["dg"] * (0.20 + 0.80 * ratio)))
+
+    for pt in hist_pts:
+        mins.append(pt["min"])
+        y_h.append(pt["dh"])
+        y_g.append(pt["dg"])
+        if pt.get("goal"):
+            goals_x.append(pt["min"])
+            goals_y.append(max(pt["dh"], pt["dg"]) + 5)
+
+    avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
+        line=dict(color="#2998ff", width=2.3, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.09)",
+    ))
+    fig.add_trace(go.Scatter(
+        x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
+        line=dict(color="#ff4b4b", width=2.3, shape="hv"),
+        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.09)",
+    ))
+    if goals_x:
+        fig.add_trace(go.Scatter(
+            x=goals_x, y=goals_y, mode="text", text=["⚽"] * len(goals_x),
+            textfont=dict(size=17), name="Tor", showlegend=False,
+        ))
+
+    fig.add_vline(x=45, line_dash="dot", line_color="rgba(255,255,255,0.28)", line_width=1.2)
+    fig.update_layout(
+        height=230,
+        margin=dict(l=8, r=8, t=26, b=24),
+        paper_bgcolor="#0e1419",
+        plot_bgcolor="#0e1419",
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(color="#e6edf3", size=11)),
+        xaxis=dict(
+            range=[0, 90],
+            tickvals=[0, 15, 30, 45, 60, 75, 90],
+            ticktext=["0'", "15'", "30'", "45'", "60'", "75'", "90'"],
+            tickfont=dict(color="#8b949e", size=11),
+            gridcolor="rgba(255,255,255,0.06)",
+            zeroline=False,
+        ),
+        yaxis=dict(
+            range=[0, 110],
+            showticklabels=False,
+            gridcolor="rgba(255,255,255,0.06)",
+            zeroline=False,
+        ),
+    )
+
+    st.markdown(
+        f"""
+        <div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;">
+            <span>🏆 {item.get('ln', '')}</span>
+            <span style="color:#ff4b4b;font-weight:700;">{item.get('det', '')} • {'LIVE' if item.get('state') == 'in' else 'INFO'}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:2px;">
+            <span style="color:#2998ff;">{th} &nbsp; {h_name}</span>
+            <span style="color:#f0b90b;font-size:12px;">Ø {avg_d}% | Druck {tot_d}%</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:10px;">
+            <span style="color:#ff4b4b;">{tg} &nbsp; {g_name}</span>
+            <span style="color:#8b949e;font-size:11px;">Torschüsse {item.get('hst',0)}:{item.get('gst',0)} • Ecken {item.get('hc',0)}:{item.get('gc',0)} • Ball {item.get('hb',50)}%:{item.get('gb',50)}%</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:4px;">
+            <span style="color:#2998ff;">{dh_now}%</span>
+            <span style="color:#ff4b4b;">{dg_now}%</span>
+          </div>
+          <div style="display:flex;gap:8px;height:6px;background:#1b242c;border-radius:4px;overflow:hidden;">
+            <div style="width:{dh_now}%;background:#2998ff;"></div>
+            <div style="width:{dg_now}%;background:#ff4b4b;margin-left:auto;"></div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 def get_stats(code, eid):
     try:
@@ -465,6 +576,11 @@ def load_espn():
         g["quote"], g["markt"] = get_live_odds(
             g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
         )
+        if g["state"] == "in":
+            pts = st.session_state.setdefault("mom_history", {}).setdefault(str(g["id"]), [])
+            sc_now = f"{g['th']}:{g['tg']}"
+            if not pts or pts[-1]["min"] != g["min"] or pts[-1]["score"] != sc_now:
+                pts.append({"min": g["min"], "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0), "score": sc_now, "goal": bool(pts and pts[-1]["score"] != sc_now)})
 
     return sorted(
         analyzed,
@@ -915,7 +1031,7 @@ with c2:
                 font={"color": "white"},
             )
             st.plotly_chart(fig_g, use_container_width=True)
-    
+render_momentum_chart(g)    
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
