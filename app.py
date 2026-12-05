@@ -1072,7 +1072,7 @@ opts = [
 ]
 g = games[opts.index(st.selectbox("🔍 Alle Spiele im Detail prüfen:", opts))]
 
-top_chart_games = [x for x in gefiltert if x["state"] == "in"][:2]
+top_chart_games = [x for x in games if x["state"] == "in"][:2]
 if not top_chart_games:
     top_chart_games = [g]
 
