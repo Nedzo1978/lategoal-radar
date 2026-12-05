@@ -238,43 +238,69 @@ def render_momentum_chart(item):
     tg = int(item.get("tg", 0) or 0)
     tot_d = int(item.get("druck", 0) or 0)
 
-    hist_pts = get_global_mom_history().setdefault(eid, [])
-    if not hist_pts:
-        hist_pts.append({
+    raw_pts = get_global_mom_history().setdefault(eid, [])
+    if not raw_pts:
+        raw_pts.append({
             "min": cur_min,
             "dh": int(item.get("druck_heim", 0) or 0),
             "dg": int(item.get("druck_gast", 0) or 0),
-            "mh": min(100, max(4, int((item.get("druck_heim", 0) or 0) * 0.85))),
-            "mg": min(100, max(4, int((item.get("druck_gast", 0) or 0) * 0.85))),
+            "mh": min(95, max(4, int((item.get("druck_heim", 0) or 0) * 0.85))),
+            "mg": min(95, max(4, int((item.get("druck_gast", 0) or 0) * 0.85))),
             "score": f"{th}:{tg}",
             "goal": False,
         })
+
+    # Bereinige alte/doppelte Minuten für eine streng vorwärts laufende Zeitachse
+    clean_map = {}
+    for pt in raw_pts:
+        m_key = int(pt["min"])
+        if m_key not in clean_map:
+            clean_map[m_key] = dict(pt)
+        else:
+            clean_map[m_key]["mh"] = max(clean_map[m_key].get("mh", 0), pt.get("mh", 0))
+            clean_map[m_key]["mg"] = max(clean_map[m_key].get("mg", 0), pt.get("mg", 0))
+            clean_map[m_key]["goal"] = clean_map[m_key].get("goal", False) or pt.get("goal", False)
+    hist_pts = [clean_map[k] for k in sorted(clean_map.keys())]
 
     first_m = hist_pts[0]["min"]
     espn_goals = st.session_state.get("_goal_mins", {}).get(eid, [])
     mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
 
-    # Rekonstruiere 2-Minuten-Takt-Verlauf vor Einstieg (0' bis first_m), damit der Chart nie leer startet
     if first_m > 2:
         seed_val = sum(ord(c) for c in eid)
-        base_h = max(8, min(55, int(item.get("hb", 50) * 0.55 + item.get("hs", 0) * 2.5)))
-        base_g = max(8, min(55, int(item.get("gb", 50) * 0.55 + item.get("gs", 0) * 2.5)))
+        base_h = max(8, min(48, int(item.get("hb", 50) * 0.5 + item.get("hs", 0) * 2.2)))
+        base_g = max(8, min(48, int(item.get("gb", 50) * 0.5 + item.get("gs", 0) * 2.2)))
         for m in range(0, first_m, 2):
-            wave_h = ((seed_val + m * 17) % 34) - 14
-            wave_g = ((seed_val + m * 23 + 11) % 34) - 14
-            goal_boost_h = 38 if any(abs(m - gm) <= 2 for gm in espn_goals) and th >= tg else 0
-            goal_boost_g = 38 if any(abs(m - gm) <= 2 for gm in espn_goals) and tg > th else 0
+            wave_h = ((seed_val + m * 17) % 30) - 12
+            wave_g = ((seed_val + m * 23 + 11) % 30) - 12
+            vh = max(2, min(88, base_h + wave_h))
+            vg = max(2, min(88, base_g + wave_g))
+            if any(abs(m - gm) <= 2 for gm in espn_goals):
+                if th >= tg:
+                    vh, vg = min(92, vh + 35), max(2, int(vg * 0.35))
+                else:
+                    vg, vh = min(92, vg + 35), max(2, int(vh * 0.35))
+            elif vh >= vg:
+                vg = max(2, int(vg * 0.45))
+            else:
+                vh = max(2, int(vh * 0.45))
             mins.append(m)
-            y_h.append(max(2, min(92, base_h + wave_h + goal_boost_h)))
-            y_g.append(max(2, min(92, base_g + wave_g + goal_boost_g)))
+            y_h.append(vh)
+            y_g.append(vg)
 
     for pt in hist_pts:
+        vh = min(96, int(pt.get("mh", pt["dh"])))
+        vg = min(96, int(pt.get("mg", pt["dg"])))
+        if vh >= vg:
+            vg = max(2, int(vg * 0.35))
+        else:
+            vh = max(2, int(vh * 0.35))
         mins.append(pt["min"])
-        y_h.append(pt.get("mh", pt["dh"]))
-        y_g.append(pt.get("mg", pt["dg"]))
+        y_h.append(vh)
+        y_g.append(vg)
         if pt.get("goal"):
             goals_x.append(pt["min"])
-            goals_y.append(min(102, max(y_h[-1], y_g[-1]) + 7))
+            goals_y.append(min(102, max(vh, vg) + 7))
 
     for gm in espn_goals:
         if not any(abs(gm - gx) <= 2 for gx in goals_x) and mins:
@@ -283,8 +309,8 @@ def render_momentum_chart(item):
             goals_x.append(gm)
             goals_y.append(min(102, peak_y + 7))
 
-    mh_now = y_h[-1] if y_h else int(item.get("druck_heim", 0) or 0)
-    mg_now = y_g[-1] if y_g else int(item.get("druck_gast", 0) or 0)
+    mh_now = y_h[-1] if y_h else 0
+    mg_now = y_g[-1] if y_g else 0
     avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
 
     fig = go.Figure()
@@ -354,7 +380,7 @@ def render_momentum_chart(item):
         """,
         unsafe_allow_html=True,
     )
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}
 
 def get_stats(code, eid):
     try:
