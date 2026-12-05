@@ -1000,38 +1000,7 @@ with c2:
     html(
         f"[[div class='card' style='padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;']][[span]]📈 Trend: [[b style='color:{st_col};']]{st_txt} ({trend:+}%)[[/b]][[/span]][[span]]🎯 [[b style='color:#ffd54f;']]{dom_txt}[[/b]][[/span]][[/div]]"
     )
-    g1, g2, g3 = st.columns(3)
-    for col_box, title_txt, val_d, bar_col in (
-        (g1, "🔥 Gesamt", g["druck"], "#00e676"),
-        (g2, f"🏠 {g['heim'][:12]}", g.get("druck_heim", 0), "#00b0ff"),
-        (g3, f"✈️ {g['gast'][:12]}", g.get("druck_gast", 0), "#ffd54f"),
-    ):
-        with col_box:
-            fig_g = go.Figure(
-                go.Indicator(
-                    mode="gauge+number",
-                    value=val_d,
-                    title={"text": title_txt, "font": {"size": 13, "color": "white"}},
-                    number={"suffix": "/100", "font": {"size": 20}},
-                    gauge={
-                        "axis": {"range": (0, 100)},
-                        "bar": {"color": bar_col},
-                        "steps": (
-                            {"range": (0, 50), "color": "#1e1640"},
-                            {"range": (50, 75), "color": "#3d2c0d"},
-                            {"range": (75, 100), "color": "#0f3d28"},
-                        ),
-                    },
-                )
-            )
-            fig_g.update_layout(
-                height=180,
-                margin={"t": 45, "b": 10, "l": 10, "r": 10},
-                paper_bgcolor="rgba(0,0,0,0)",
-                font={"color": "white"},
-            )
-            st.plotly_chart(fig_g, use_container_width=True)
-render_momentum_chart(g)    
+    render_momentum_chart(g)   
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
