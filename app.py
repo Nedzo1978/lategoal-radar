@@ -241,17 +241,44 @@ def render_momentum_chart(item):
     tg = int(item.get("tg", 0) or 0)
     score_str = f"{th}:{tg}"
 
+    act_h = (int(item.get("hst", 0)) * 18) + (int(item.get("hs", 0)) * 7) + (int(item.get("hc", 0)) * 9) + (int(item.get("ha", 0)) * 1) + (th * 25)
+    act_g = (int(item.get("gst", 0)) * 18) + (int(item.get("gs", 0)) * 7) + (int(item.get("gc", 0)) * 9) + (int(item.get("ga", 0)) * 1) + (tg * 25)
+
     hist_pts = get_global_mom_history().setdefault(eid, [])
-    last_score = hist_pts[-1]["score"] if hist_pts else score_str
-    goal_evt = score_str != last_score
-    if not hist_pts or hist_pts[-1]["min"] != cur_min or goal_evt:
-        hist_pts.append({
-            "min": cur_min,
-            "dh": dh_now,
-            "dg": dg_now,
-            "score": score_str,
-            "goal": goal_evt,
-        })
+    prev_pt = hist_pts[-1] if hist_pts else None
+    goal_evt = bool(prev_pt and prev_pt["score"] != score_str)
+
+    if prev_pt and "act_h" in prev_pt:
+        d_act_h = max(0, act_h - prev_pt["act_h"])
+        d_act_g = max(0, act_g - prev_pt["act_g"])
+        dt = max(1, cur_min - prev_pt["min"])
+        pulse_h = min(100, int((dh_now * 0.45) + ((d_act_h / dt) * 2.2)))
+        pulse_g = min(100, int((dg_now * 0.45) + ((d_act_g / dt) * 2.2)))
+    else:
+        pulse_h = dh_now
+        pulse_g = dg_now
+
+    new_entry = {
+        "min": cur_min,
+        "dh": dh_now,
+        "dg": dg_now,
+        "pulse_h": pulse_h,
+        "pulse_g": pulse_g,
+        "act_h": act_h,
+        "act_g": act_g,
+        "score": score_str,
+        "goal": goal_evt,
+    }
+
+    if not hist_pts:
+        hist_pts.append(new_entry)
+    elif hist_pts[-1]["min"] == cur_min:
+        new_entry["goal"] = hist_pts[-1].get("goal", False) or goal_evt
+        new_entry["pulse_h"] = max(hist_pts[-1].get("pulse_h", pulse_h), pulse_h)
+        new_entry["pulse_g"] = max(hist_pts[-1].get("pulse_g", pulse_g), pulse_g)
+        hist_pts[-1] = new_entry
+    elif cur_min > hist_pts[-1]["min"]:
+        hist_pts.append(new_entry)
     hist_pts[:] = hist_pts[-120:]
 
     first_m = hist_pts[0]["min"]
@@ -260,11 +287,11 @@ def render_momentum_chart(item):
 
     for pt in hist_pts:
         mins.append(pt["min"])
-        y_h.append(pt["dh"])
-        y_g.append(pt["dg"])
+        y_h.append(pt.get("pulse_h", pt["dh"]))
+        y_g.append(pt.get("pulse_g", pt["dg"]))
         if pt.get("goal"):
             goals_x.append(pt["min"])
-            goals_y.append(max(pt["dh"], pt["dg"]) + 5)
+            goals_y.append(max(y_h[-1], y_g[-1]) + 6)
 
     for gm in espn_goals:
         if not any(abs(gm - gx) <= 1 for gx in goals_x):
@@ -281,13 +308,13 @@ def render_momentum_chart(item):
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=2.3, shape="hv"),
-        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.09)",
+        line=dict(color="#2998ff", width=2.3, shape="spline", smoothing=0.6),
+        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.10)",
     ))
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=2.3, shape="hv"),
-        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.09)",
+        line=dict(color="#ff4b4b", width=2.3, shape="spline", smoothing=0.6),
+        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.10)",
     ))
     if goals_x:
         fig.add_trace(go.Scatter(
