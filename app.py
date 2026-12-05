@@ -1072,39 +1072,24 @@ opts = [
 ]
 g = games[opts.index(st.selectbox("🔍 Alle Spiele im Detail prüfen:", opts))]
 
-c1, c2 = st.columns((1.15, 1.35))
-with c1:
-    html(
-        f"[[div class='card' style='padding:12px 16px;margin-bottom:12px;']][[div style='font-size:12px;color:#80cbc4;margin-bottom:4px;']]🏟️ {g['ln']} • {g['det']} ({g['min']}. Min.)[[/div]][[h3 style='text-align:center;margin:0;']]{g['heim']} &nbsp; [[span style='color:#00e676;']]{g['th']} : {g['tg']}[[/span]] &nbsp; {g['gast']}[[/h3]][[/div]]"
-    )
-    for lbl, vh, va in (
-        ("Ballbesitz %", g["hb"], g["gb"]),
-        ("Schüsse gesamt", g["hs"], g["gs"]),
-        ("Schüsse aufs Tor", g["hst"], g["gst"]),
-        ("Eckbälle", g["hc"], g["gc"]),
-        ("Angriffe", g["ha"], g["ga"]),
-    ):
-        tot = max(vh + va, 1)
-        ca_col, cb_col, cc_col = st.columns((0.8, 4.4, 0.8))
-        ca_col.markdown(f"<div style='text-align:right;font-weight:800;font-size:15px;padding-top:4px;'>{vh}</div>", unsafe_allow_html=True)
-        cb_col.markdown(
-            f"<div style='text-align:center;font-size:13px;font-weight:600;margin-bottom:3px;'>{lbl}</div><div style='background:#2a1b54;border-radius:6px;height:10px;overflow:hidden;'><div style='background:#00e676;width:{int(vh/tot*100)}%;height:100%;'></div></div>",
-            unsafe_allow_html=True,
-        )
-        cc_col.markdown(f"<div style='font-weight:800;font-size:15px;padding-top:4px;'>{va}</div>", unsafe_allow_html=True)
+top_chart_games = [x for x in gefiltert if x["state"] == "in"][:2]
+if not top_chart_games:
+    top_chart_games = [g]
 
-with c2:
-    trend = g["trend"]
-    st_txt, st_col = (
-        ("🚀 STEIGT", "#00e676")
-        if trend >= 5
-        else (("📉 SINKT", "#ff5252") if trend <= -5 else ("➡️ STABIL", "#ffd54f"))
-    )
-    dom_txt = g.get("dom_team", "")
-    html(
-        f"[[div class='card' style='padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;']][[span]]📈 Trend: [[b style='color:{st_col};']]{st_txt} ({trend:+}%)[[/b]][[/span]][[span]]🎯 [[b style='color:#ffd54f;']]{dom_txt}[[/b]][[/span]][[/div]]"
-    )
-    render_momentum_chart(g)   
+chart_cols = st.columns(2)
+for idx_c, cg in enumerate(top_chart_games):
+    with chart_cols[idx_c]:
+        trend_c = cg["trend"]
+        st_txt, st_col = (
+            ("🚀 STEIGT", "#00e676")
+            if trend_c >= 5
+            else (("📉 SINKT", "#ff5252") if trend_c <= -5 else ("➡️ STABIL", "#ffd54f"))
+        )
+        dom_txt = cg.get("dom_team", "")
+        html(
+            f"[[div class='card' style='padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;']][[span]]📈 Trend: [[b style='color:{st_col};']]{st_txt} ({trend_c:+}%)[[/b]][[/span]][[span]]🎯 [[b style='color:#ffd54f;']]{dom_txt}[[/b]][[/span]][[/div]]"
+        )
+        render_momentum_chart(cg)   
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
