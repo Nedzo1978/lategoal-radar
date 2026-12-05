@@ -1072,9 +1072,9 @@ opts = [
 ]
 g = games[opts.index(st.selectbox("🔍 Alle Spiele im Detail prüfen:", opts))]
 
-top_chart_games = [x for x in games if x["state"] == "in"][:2]
-if not top_chart_games:
-    top_chart_games = [g]
+top_chart_games = [g] + [x for x in games if x["state"] == "in" and x["id"] != g["id"]][:1]
+if len(top_chart_games) < 2:
+    top_chart_games += [x for x in games if x["id"] not in [t["id"] for t in top_chart_games]][: 2 - len(top_chart_games)]
 
 chart_cols = st.columns(2)
 for idx_c, cg in enumerate(top_chart_games):
