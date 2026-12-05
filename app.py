@@ -239,7 +239,9 @@ def render_momentum_chart(item):
     tot_d = int(item.get("druck", 0) or 0)
 
     raw_pts = get_global_mom_history().setdefault(eid, [])
-    if not raw_pts:
+    if item.get("state") == "pre":
+        raw_pts = [{"min": 0, "dh": 0, "dg": 0, "mh": 0, "mg": 0, "score": "0:0", "goal": False}]
+    elif not raw_pts:
         raw_pts.append({
             "min": cur_min,
             "dh": int(item.get("druck_heim", 0) or 0),
