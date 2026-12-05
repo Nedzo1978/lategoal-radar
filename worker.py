@@ -120,12 +120,25 @@ def get_live_odds(minute, tore_gesamt, state):
     return max(1.12, min(round(quote, 2), 4.50)), f"Über {tore_gesamt + 0.5}"
 
 
+def _clean_league_name(ev, fallback="International"):
+    lg = ev.get("league") or {}
+    raw_name = (lg.get("name") or lg.get("shortName") or "").strip()
+    generic = {"", "all", "international", "weltweit / pokale", "soccer"}
+    if raw_name.lower() not in generic:
+        return raw_name
+    slug = (lg.get("slug") or ev.get("season", {}).get("slug") or "").strip()
+    if slug and slug.lower() not in generic:
+        return slug.replace(".", " ").replace("_", " ").replace("-", " ").title()
+    return fallback
+
 def fetch_board(code):
     try:
         data = requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6).json()
+        board_lg = next(iter(data.get("leagues", ())), {})
+        board_name = (board_lg.get("name") or board_lg.get("shortName") or "").strip()
         evs = data.get("events", ())
         for ev in evs:
-            ev["_liga_label"] = ev.get("league", {}).get("name") or code
+            ev["_liga_label"] = _clean_league_name(ev, fallback=board_name or code)
         return evs
     except Exception:
         return ()
@@ -147,7 +160,12 @@ def analyze_ev(ev):
     sh, sa = {}, {}
     if state == "in":
         try:
-            teams = requests.get(f"{BASE_URL}/{lc}/summary?event={ev['id']}", timeout=6).json().get("boxscore", {}).get("teams", ())
+            sum_data = requests.get(f"{BASE_URL}/{lc}/summary?event={ev['id']}", timeout=6).json()
+            hdr_lg = sum_data.get("header", {}).get("league", {})
+            real_ln = (hdr_lg.get("name") or hdr_lg.get("shortName") or "").strip()
+            if real_ln and real_ln.lower() not in ("all", "international", "weltweit / pokale", "soccer"):
+                ln = real_ln
+            teams = sum_data.get("boxscore", {}).get("teams", ())
             sh = {i["name"]: i.get("displayValue", "0") for i in teams[0].get("statistics", ())}
             sa = {i["name"]: i.get("displayValue", "0") for i in teams[1].get("statistics", ())}
         except Exception:
