@@ -226,6 +226,9 @@ def calc_trend(eid, d, state):
         return 0
     old = [val for t, val in h if 240 <= now - t <= 360]
     return (d - old[-1]) if old else 0
+@st.cache_resource
+def get_global_mom_history():
+    return {}
 def render_momentum_chart(item):
     eid = str(item.get("id", ""))
     cur_min = max(1, min(95, int(item.get("min", 1) or 1)))
@@ -238,7 +241,7 @@ def render_momentum_chart(item):
     tg = int(item.get("tg", 0) or 0)
     score_str = f"{th}:{tg}"
 
-    hist_pts = st.session_state.setdefault("mom_history", {}).setdefault(eid, [])
+    hist_pts = get_global_mom_history().setdefault(eid, [])
     last_score = hist_pts[-1]["score"] if hist_pts else score_str
     goal_evt = score_str != last_score
     if not hist_pts or hist_pts[-1]["min"] != cur_min or goal_evt:
@@ -600,7 +603,7 @@ def load_espn():
             g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
         )
         if g["state"] == "in":
-            pts = st.session_state.setdefault("mom_history", {}).setdefault(str(g["id"]), [])
+            pts = get_global_mom_history().setdefault(str(g["id"]), [])
             sc_now = f"{g['th']}:{g['tg']}"
             if not pts or pts[-1]["min"] != g["min"] or pts[-1]["score"] != sc_now:
                 pts.append({"min": g["min"], "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0), "score": sc_now, "goal": bool(pts and pts[-1]["score"] != sc_now)})
