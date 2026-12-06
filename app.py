@@ -47,35 +47,26 @@ STAT_HISTORY = st.session_state["stat_history"]
 
 if "alarm_log" not in st.session_state:
     st.session_state["alarm_log"] = load_archive_rows()
-if "saved_bankroll" not in st.session_state:
-    st.session_state["saved_bankroll"] = load_bankroll(40.0)
-if "saved_cfg" not in st.session_state:
-    st.session_state["saved_cfg"] = load_settings(DEFAULT_CFG)
-if "spoken_keys" not in st.session_state:
-    st.session_state["spoken_keys"] = {}
-if "goal_spoken" not in st.session_state:
-    st.session_state["goal_spoken"] = set()
+else:
+    st.session_state["alarm_log"] = load_archive_rows()
 
 try:
-    TG_TOKEN = st.secrets.get("TG_TOKEN", "").strip()
-    TG_CHAT_ID = str(st.secrets.get("TG_CHAT_ID", "")).strip()
+    _gh_tok = st.secrets.get("GH_TOKEN", "").strip()
+    if _gh_tok:
+        _r_ws = requests.get(
+            "https://github.com",
+            headers={"Authorization": f"Bearer {_gh_tok}", "Accept": "application/vnd.github+json"},
+            timeout=5,
+        )
+        if _r_ws.status_code == 200:
+            import base64 as _b64, json as _js
+            _ws_data = _js.loads(_b64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
+            _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
+            for _act in _ws_data.get("active_log", []):
+                if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
+                    st.session_state["alarm_log"].append(_act)
 except Exception:
-    TG_TOKEN, TG_CHAT_ID = "", ""
-
-
-def send_telegram(msg):
-    return
-    if TG_TOKEN and TG_TOKEN != "DEIN_TELEGRAM_BOT_TOKEN" and TG_CHAT_ID:
-        try:
-            tg_dom = ".".join(("https://api", "telegram", "org"))
-            u = f"{tg_dom}/bot{TG_TOKEN}/sendMessage"
-            requests.post(
-                u,
-                json={"chat_id": TG_CHAT_ID, "text": msg, "parse_mode": "HTML"},
-                timeout=4,
-            )
-        except Exception:
-            pass
+    pass
 
 
 def html(t):
