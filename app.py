@@ -1406,8 +1406,10 @@ else:
 
 @st.fragment(run_every="40s")
 def _bg_heartbeat():
-    pass
-
+    if "hb_init" not in st.session_state:
+        st.session_state["hb_init"] = True
+    else:
+        st.rerun()
 
 _bg_heartbeat()
     
