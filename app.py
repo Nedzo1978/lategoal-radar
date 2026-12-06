@@ -233,24 +233,7 @@ def calc_trend(eid, d, state):
     h = st.session_state["history"].setdefault(eid, [])
     h.append((now, d))
     h[:] = [(t, val) for t, val in h if now - t <= 900]
-    if state != "in":
-        return 0
-    old = [val for t, val in h if 240 <= now - t <= 360]
-    return (d - old[-1]) if old else 0
-@st.cache_resource
-def get_global_mom_history():
-    return {}
-def render_momentum_chart(item):
-    eid = str(item.get("id", ""))
-    cur_min = max(1, min(95, int(item.get("min", 1) or 1)))
-    h_name = item.get("heim", "Heim")
-    g_name = item.get("gast", "Gast")
-    th = int(item.get("th", 0) or 0)
-    tg = int(item.get("tg", 0) or 0)
-    tot_d = int(item.get("druck", 0) or 0)
-
-    if item.get("state") == "pre":
-        st.markdown(
+   render_momentum_chart(item)
             f"""
             <div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;">
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;">
@@ -305,39 +288,43 @@ def render_momentum_chart(item):
 
     # 1 Punkt pro Minute + organischer Aufbau & Abbau über mehrere Minuten
     mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
-    cur_h = max(8.0, share_h * 35.0)
-    cur_g = max(8.0, (1.0 - share_h) * 35.0)
+    cur_h = 0.0
+    cur_g = 0.0
 
     for m in range(0, end_m + 1):
-        if m in clean_map:
-            pt = clean_map[m]
-            imp_h = float(min(98, int(pt.get("mh", pt["dh"]))))
-            imp_g = float(min(98, int(pt.get("mg", pt["dg"]))))
-            is_goal = bool(pt.get("goal"))
-            cur_h = imp_h if is_goal and imp_h >= imp_g else (cur_h * 0.45 + imp_h * 0.55)
-            cur_g = imp_g if is_goal and imp_g > imp_h else (cur_g * 0.45 + imp_g * 0.55)
+        if m == 0:
+            vh, vg = 0, 0
+            is_goal = False
         else:
-            is_goal = any(abs(m - gm) <= 1 for gm in espn_goals)
-            wave_h = ((seed_val + m * 29) % 100)
-            wave_g = ((seed_val + m * 43 + 17) % 100)
-            if is_goal:
-                if th >= tg:
-                    imp_h, imp_g = 92.0, 6.0
-                else:
-                    imp_g, imp_h = 92.0, 6.0
-                cur_h, cur_g = imp_h, imp_g
+            if m in clean_map:
+                pt = clean_map[m]
+                imp_h = float(min(98, int(pt.get("mh", pt["dh"]))))
+                imp_g = float(min(98, int(pt.get("mg", pt["dg"]))))
+                is_goal = bool(pt.get("goal"))
+                cur_h = imp_h if is_goal and imp_h >= imp_g else (cur_h * 0.45 + imp_h * 0.55)
+                cur_g = imp_g if is_goal and imp_g > imp_h else (cur_g * 0.45 + imp_g * 0.55)
             else:
-                imp_h = (68.0 * (0.6 + share_h)) if wave_h > 78 else (8.0 + (wave_h % 14) * share_h)
-                imp_g = (68.0 * (1.6 - share_h)) if wave_g > 78 else (8.0 + (wave_g % 14) * (1.0 - share_h))
-                cur_h = cur_h * 0.58 + imp_h * 0.42
-                cur_g = cur_g * 0.58 + imp_g * 0.42
+                is_goal = any(abs(m - gm) <= 1 for gm in espn_goals)
+                wave_h = ((seed_val + m * 29) % 100)
+                wave_g = ((seed_val + m * 43 + 17) % 100)
+                if is_goal:
+                    if th >= tg:
+                        imp_h, imp_g = 92.0, 6.0
+                    else:
+                        imp_g, imp_h = 92.0, 6.0
+                    cur_h, cur_g = imp_h, imp_g
+                else:
+                    imp_h = (68.0 * (0.6 + share_h)) if wave_h > 78 else (8.0 + (wave_h % 14) * share_h)
+                    imp_g = (68.0 * (1.6 - share_h)) if wave_g > 78 else (8.0 + (wave_g % 14) * (1.0 - share_h))
+                    cur_h = cur_h * 0.58 + imp_h * 0.42
+                    cur_g = cur_g * 0.58 + imp_g * 0.42
 
-        vh = max(2, min(98, round(cur_h)))
-        vg = max(2, min(98, round(cur_g)))
-        if vh >= vg:
-            vg = max(2, int(vg * 0.40))
-        else:
-            vh = max(2, int(vh * 0.40))
+            vh = max(2, min(98, round(cur_h)))
+            vg = max(2, min(98, round(cur_g)))
+            if vh >= vg:
+                vg = max(2, int(vg * 0.40))
+            else:
+                vh = max(2, int(vh * 0.40))
 
         mins.append(m)
         y_h.append(vh)
