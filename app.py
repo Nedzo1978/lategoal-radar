@@ -1116,6 +1116,20 @@ if aktive_alarme:
     if st.button("🔊 Alarm-Ansage nochmal anhören"):
         play_alarm(ansage_txt)
 else:
+    worker_ansagen = []
+    for r_w in st.session_state["alarm_log"][-5:]:
+        if str(r_w.get("Ergebnis", "")).startswith("⏳"):
+            w_key = f"w_spoken_{r_w.get('Spiel', '')}_{r_w.get('Tipp', '')}"
+            if w_key not in st.session_state["spoken_keys"]:
+                st.session_state["spoken_keys"][w_key] = True
+                sp_parts = str(r_w.get("Spiel", "")).split(" vs. ")
+                h_w = sp_parts[0] if len(sp_parts) >= 1 else r_w.get("Spiel", "")
+                g_w = sp_parts[1] if len(sp_parts) >= 2 else ""
+                q_w = quote_sprachlich(float(r_w.get("Quote", 1.70) or 1.70))
+                worker_ansagen.append(f"{h_w} gegen {g_w}. {r_w.get('Tipp', '')} Tore. Quote {q_w}.")
+    if worker_ansagen:
+        play_alarm("Achtung Tor-Alarm! " + " ... ".join(worker_ansagen))
+
     live_cnt = sum(1 for x in games if x["state"] == "in")
     st.info(
         f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
