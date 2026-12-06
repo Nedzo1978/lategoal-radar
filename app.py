@@ -233,7 +233,21 @@ def calc_trend(eid, d, state):
     h = st.session_state["history"].setdefault(eid, [])
     h.append((now, d))
     h[:] = [(t, val) for t, val in h if now - t <= 900]
-   render_momentum_chart(item)
+    w = [val for t, val in h if now - t <= 300]
+    return (d - w[0]) if len(w) >= 2 else 0
+
+
+def render_momentum_chart(item):
+    eid = str(item.get("id", ""))
+    cur_min = max(1, min(95, int(item.get("min", 1) or 1)))
+    h_name = item.get("heim", "Heim")
+    g_name = item.get("gast", "Gast")
+    th = int(item.get("th", 0) or 0)
+    tg = int(item.get("tg", 0) or 0)
+    tot_d = int(item.get("druck", 0) or 0)
+
+    if item.get("state") == "pre":
+        st.markdown(
             f"""
             <div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;">
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;">
