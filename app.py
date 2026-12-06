@@ -176,6 +176,18 @@ html("""[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlide
 .alarm-card-tip { background-color: rgba(0, 230, 118, 0.14); border: 1px solid rgba(0, 230, 118, 0.4); border-radius: 8px; padding: 6px 10px; color: #00e676; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
 .alarm-card-meta { font-size: 12px; color: #e0e0e0; display: flex; justify-content: space-between; }
 .bet-box { background-color: #2b2310; border: 2px solid #ffd54f; border-radius: 10px; padding: 15px; text-align: center; }
+ div[data-baseweb="button-group"] {
+    background-color: #131b22 !important;
+    border: 1px solid #26323d !important;
+    border-radius: 20px !important;
+    padding: 3px !important;
+}
+div[data-baseweb="button-group"] button {
+    border-radius: 16px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    padding: 4px 14px !important;
+}         
 [[/style]]""")
 
 BASE_URL = (
@@ -1114,9 +1126,56 @@ for idx_c, cg in enumerate(top_chart_games):
         )
         dom_txt = cg.get("dom_team", "")
         html(
-            f"[[div class='card' style='padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;']][[span]]📈 Trend: [[b style='color:{st_col};']]{st_txt} ({trend_c:+}%)[[/b]][[/span]][[span]]🎯 [[b style='color:#ffd54f;']]{dom_txt}[[/b]][[/span]][[/div]]"
+            f"[[div class='card' style='padding:10px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;']][[span]]📈 Trend: [[b style='color:{st_col};']]{st_txt} ({trend_c:+}%)[[/b]][[/span]][[span]]🎯 [[b style='color:#ffd54f;']]{dom_txt}[[/b]][[/span]][[/div]]"
         )
-        render_momentum_chart(cg)   
+
+        ansicht = st.segmented_control(
+            "Ansicht",
+            options=["Druck", "Statistik", "Ticker"],
+            default="Druck",
+            label_visibility="collapsed",
+            key=f"view_pill_{idx_c}_{cg.get('id', idx_c)}",
+        )
+
+        if ansicht == "Statistik":
+            st.markdown("<div style='background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:14px;margin-top:4px;'>", unsafe_allow_html=True)
+            for lbl, vh, va in (
+                ("Ballbesitz %", cg.get("hb", 50), cg.get("gb", 50)),
+                ("Schüsse gesamt", cg.get("hs", 0), cg.get("gs", 0)),
+                ("Schüsse aufs Tor", cg.get("hst", 0), cg.get("gst", 0)),
+                ("Eckbälle", cg.get("hc", 0), cg.get("gc", 0)),
+                ("Angriffe", cg.get("ha", 0), cg.get("ga", 0)),
+            ):
+                tot = max(vh + va, 1)
+                ca_col, cb_col, cc_col = st.columns((0.8, 4.4, 0.8))
+                ca_col.markdown(f"<div style='text-align:right;font-weight:800;font-size:14px;color:#2998ff;padding-top:3px;'>{vh}</div>", unsafe_allow_html=True)
+                cb_col.markdown(
+                    f"<div style='text-align:center;font-size:12px;font-weight:600;color:#8b949e;margin-bottom:3px;'>{lbl}</div><div style='background:#1b242c;border-radius:6px;height:8px;overflow:hidden;'><div style='background:#2998ff;width:{int(vh/tot*100)}%;height:100%;'></div></div>",
+                    unsafe_allow_html=True,
+                )
+                cc_col.markdown(f"<div style='font-weight:800;font-size:14px;color:#ff4b4b;padding-top:3px;'>{va}</div>", unsafe_allow_html=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+
+        elif ansicht == "Ticker":
+            st.markdown("<div style='background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:14px;margin-top:4px;'>", unsafe_allow_html=True)
+            eid_t = str(cg.get("id", ""))
+            pts_t = get_global_mom_history().get(eid_t, [])
+            events_t = []
+            for p in pts_t:
+                if p.get("goal"):
+                    events_t.append(f"⚽ <b>{p['min']}'</b> — Tor! Spielstand: <b>{p.get('score', '')}</b>")
+                elif max(p.get("mh", 0), p.get("mg", 0)) >= 80:
+                    who = cg["heim"] if p.get("mh", 0) >= p.get("mg", 0) else cg["gast"]
+                    events_t.append(f"🔥 <b>{p['min']}'</b> — Druckwelle <b>{who}</b> ({max(p.get('mh', 0), p.get('mg', 0))}%)")
+            if events_t:
+                for ev in reversed(events_t[-8:]):
+                    st.markdown(f"<div style='padding:6px 4px;border-bottom:1px solid #1f2933;font-size:13px;color:#e6edf3;'>{ev}</div>", unsafe_allow_html=True)
+            else:
+                st.caption("Noch keine besonderen Ereignisse im Live-Verlauf erfasst.")
+            st.markdown("</div>", unsafe_allow_html=True)
+
+        else:
+            render_momentum_chart(cg)   
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
