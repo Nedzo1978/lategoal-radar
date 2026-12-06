@@ -186,7 +186,12 @@ div[data-baseweb="button-group"] button {
     font-size: 12px !important;
     font-weight: 600 !important;
     padding: 4px 14px !important;
-}         
+}
+div[data-testid="stAppViewBlockContainer"],
+.stApp [data-stale="true"] {
+    opacity: 1 !important;
+    transition: none !important;
+}
 [[/style]]""")
 
 BASE_URL = (
