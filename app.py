@@ -942,6 +942,31 @@ for entry in st.session_state["alarm_log"]:
     eid_str = str(entry.get("eid", ""))
     ziel = entry.get("ziel_tore")
     g_cur = g_map.get(eid_str)
+    if not g_cur and eid_str.isdigit():
+        try:
+            r_sum = requests.get(
+                f"https://espn.com{eid_str}",
+                timeout=4,
+            ).json()
+            comp_s = r_sum.get("header", {}).get("competitions", [{}])[0]
+            st_s = comp_s.get("status", {}).get("type", {})
+            c_list = comp_s.get("competitors", [])
+            h_obj = next((c for c in c_list if c.get("homeAway") == "home"), {})
+            g_obj = next((c for c in c_list if c.get("homeAway") == "away"), {})
+            parts_sp = str(entry.get("Spiel", "Heim vs. Gast")).split(" vs. ")
+            g_cur = {
+                "id": eid_str,
+                "ln": entry.get("Liga", ""),
+                "heim": parts_sp[0] if len(parts_sp) >= 1 else "Heim",
+                "gast": parts_sp[1] if len(parts_sp) >= 2 else "Gast",
+                "th": int(h_obj.get("score", 0) or 0),
+                "tg": int(g_obj.get("score", 0) or 0),
+                "state": st_s.get("state", "post"),
+                "det": st_s.get("shortDetail", "FT"),
+                "min": 90,
+            }
+        except Exception:
+            g_cur = None
     if not g_cur:
         continue
     cur_goals = g_cur["th"] + g_cur["tg"]
