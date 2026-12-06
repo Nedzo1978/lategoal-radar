@@ -23,7 +23,6 @@ from github_archive import (
 from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues, get_sportmonks_boost
 
 st.set_page_config(page_title="LateGoal Radar 2.1", layout="wide")
-st_autorefresh(interval=45000, key="datarefresh")
 
 DEFAULT_CFG = {
     "profil": "⚡ Standard",
@@ -640,18 +639,22 @@ def load_espn():
         except Exception:
             return ()
 
+    @st.cache_data(ttl=35, show_spinner=False)
+def fetch_all_analyzed(leagues_tuple):
+    seen_l, evs_l = set(), []
     with ThreadPoolExecutor(max_workers=10) as ex:
-        for batch in ex.map(fetch_league, leagues_to_scan):
+        for batch in ex.map(fetch_league, leagues_tuple):
             for e in batch:
                 eid = e.get("id")
-                if eid and eid not in seen:
-                    seen.add(eid)
-                    evs.append(e)
-
-    order = {"in": 0, "pre": 1, "post": 2}
-    evs.sort(key=lambda e: order.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
+                if eid and eid not in seen_l:
+                    seen_l.add(eid)
+                    evs_l.append(e)
+    order_l = {"in": 0, "pre": 1, "post": 2}
+    evs_l.sort(key=lambda e: order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
     with ThreadPoolExecutor(max_workers=10) as ex:
-        analyzed = list(ex.map(analyze, tuple(evs[:65])))
+        return list(ex.map(analyze, tuple(evs_l[:65])))
+
+analyzed = fetch_all_analyzed(tuple(leagues_to_scan))
 
     now_ts = time.time()
     for g in analyzed:
@@ -1395,3 +1398,12 @@ if st.session_state["alarm_log"]:
                 st.rerun()
 else:
     st.caption("Noch keine Alarme aufgezeichnet. Sobald ein Live-Alarm ausgelöst wird, erscheint er hier automatisch.")
+
+
+@st.fragment(run_every="40s")
+def _bg_heartbeat():
+    pass
+
+
+_bg_heartbeat()
+    
