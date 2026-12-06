@@ -1351,6 +1351,33 @@ if st.session_state["alarm_log"]:
         )
         log_view = [{k: r.get(k, "") for k in view_cols} for r in st.session_state["alarm_log"]]
         st.dataframe(log_view, use_container_width=True, hide_index=True)
+        log_view = [{k: r.get(k, "") for k in view_cols} for r in st.session_state["alarm_log"]]
+        st.dataframe(log_view, use_container_width=True, hide_index=True)
+
+        with st.expander("✏️ Ergebnis manuell korrigieren"):
+            eintraege_liste = [
+                f"{i + 1}. {r.get('Datum', '')} {r.get('Uhrzeit', '')} | {r.get('Spiel', '')} ({r.get('Ergebnis', '')})"
+                for i, r in enumerate(st.session_state["alarm_log"])
+            ]
+            auswahl_idx = st.selectbox(
+                "Spiel auswählen",
+                range(len(eintraege_liste)),
+                format_func=lambda i: eintraege_liste[i],
+                key="man_edit_sel",
+            )
+            c_s1, c_s2, c_s3 = st.columns([2, 1.5, 1])
+            neuer_status = c_s1.selectbox("Neuer Status", ["✅ Treffer", "❌ Daneben", "⏳ Läuft"], key="man_edit_stat")
+            neuer_stand = c_s2.text_input("Endstand (optional)", value=str(st.session_state["alarm_log"][auswahl_idx].get("Stand", "")), key="man_edit_score")
+            if c_s3.button("💾 Speichern", use_container_width=True, key="man_edit_btn"):
+                ziel_eintrag = st.session_state["alarm_log"][auswahl_idx]
+                if neuer_status == "⏳ Läuft":
+                    ziel_eintrag["Ergebnis"] = "⏳ Läuft"
+                else:
+                    ziel_eintrag["Ergebnis"] = f"{neuer_status} ({neuer_stand.strip()})" if neuer_stand.strip() else neuer_status
+                st.session_state.get("saved_to_gh", set()).discard(ziel_eintrag.get("key"))
+                st.rerun()
+
+        c_exp1, c_exp2 = st.columns([2, 1])
 
         c_exp1, c_exp2 = st.columns([2, 1])
         with c_exp1:
