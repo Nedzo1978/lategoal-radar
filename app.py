@@ -1155,8 +1155,7 @@ else:
     )
     if c_inf2.button("🔊 Ton aktivieren / Test", use_container_width=True):
         play_alarm(st.session_state.get("last_spoken_txt", "Ton-System für LateGoal Radar ist aktiv!"))
-    st.info(
-        f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
+    
     )
 
 with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
