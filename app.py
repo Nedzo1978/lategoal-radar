@@ -235,7 +235,9 @@ def calc_trend(eid, d, state):
     h[:] = [(t, val) for t, val in h if now - t <= 900]
     w = [val for t, val in h if now - t <= 300]
     return (d - w[0]) if len(w) >= 2 else 0
-
+@st.cache_resource
+def get_global_mom_history():
+    return {}
 
 def render_momentum_chart(item):
     eid = str(item.get("id", ""))
