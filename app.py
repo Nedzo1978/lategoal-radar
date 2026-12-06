@@ -1205,18 +1205,19 @@ st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
     def _log_sort_key(row):
-        z = str(row.get("Zeit", "")).strip()
+        d_str = str(row.get("Datum", "")).strip()
+        u_str = str(row.get("Uhrzeit", row.get("Zeit", "00:00"))).strip()
         try:
-            parts = z.replace(",", " ").split()
-            d_part = next((p for p in parts if "." in p), "")
-            t_part = next((p for p in parts if ":" in p), "00:00")
-            d_nums = [int(x) for x in d_part.split(".") if x.isdigit()]
-            day = d_nums[0] if len(d_nums) >= 1 else 0
-            mon = d_nums[1] if len(d_nums) >= 2 else 0
-            yr = d_nums[2] if len(d_nums) >= 3 else 2026
-            if yr < 100:
-                yr += 2000
-            hh, mm = (int(x) for x in t_part.split(":")[:2])
+            if "-" in d_str:
+                yr, mon, day = (int(x) for x in d_str.split("-")[:3])
+            elif "." in d_str:
+                nums = [int(x) for x in d_str.split(".") if x.isdigit()]
+                day = nums[0] if len(nums) >= 1 else 0
+                mon = nums[1] if len(nums) >= 2 else 0
+                yr = nums[2] if len(nums) >= 3 else 2026
+            else:
+                yr, mon, day = (0, 0, 0)
+            hh, mm = (int(x) for x in u_str.split(":")[:2])
             return (yr, mon, day, hh, mm)
         except Exception:
             return (0, 0, 0, 0, 0)
