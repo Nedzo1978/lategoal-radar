@@ -64,6 +64,7 @@ except Exception:
 
 
 def send_telegram(msg):
+    return
     if TG_TOKEN and TG_TOKEN != "DEIN_TELEGRAM_BOT_TOKEN" and TG_CHAT_ID:
         try:
             tg_dom = ".".join(("https://api", "telegram", "org"))
