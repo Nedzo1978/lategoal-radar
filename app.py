@@ -23,7 +23,7 @@ from github_archive import (
 from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues, get_sportmonks_boost
 
 st.set_page_config(page_title="LateGoal Radar 2.1", layout="wide")
-
+st_autorefresh(interval=60000, key="datarefresh")
 DEFAULT_CFG = {
     "profil": "⚡ Standard",
     "min_druck": 70,
@@ -1402,7 +1402,4 @@ if st.session_state["alarm_log"]:
                 st.rerun()
 else:
     st.caption("Noch keine Alarme aufgezeichnet. Sobald ein Live-Alarm ausgelöst wird, erscheint er hier automatisch.")
-
-    st_autorefresh(interval=60000, key="datarefresh")
-
     
