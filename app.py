@@ -655,6 +655,7 @@ def load_espn():
             return list(ex.map(analyze, tuple(evs_l[:65])))
 
     analyzed = fetch_all_analyzed(tuple(leagues_to_scan), date_str)
+    order = {"in": 0, "pre": 1, "post": 2}
 
     now_ts = time.time()
     for g in analyzed:
