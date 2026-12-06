@@ -375,10 +375,25 @@ def run_once(cfg, state_obj):
 
 
 if __name__ == "__main__":
+    print("🚀 LateGoal 24/7-Worker gestartet...")
     cfg, _ = gh_get_json(SETTINGS_URL, DEFAULT_CFG)
-    st_obj, st_sha = gh_get_json(STATE_URL, {})
-    for i in range(5):
-        run_once(cfg, st_obj)
-        if i < 4:
-            time.sleep(50)
-    gh_put_json(STATE_URL, st_obj, st_sha, "24/7 Worker State Update")
+    state_obj, state_sha = gh_get_json(STATE_URL, {"hist": {}, "active_log": [], "sent_keys": []})
+    last_gh_sync = 0.0
+
+    while True:
+        try:
+            now_s = time.time()
+            # Einstellungen & State alle 3 Minuten mit GitHub abgleichen
+            if now_s - last_gh_sync >= 180:
+                new_cfg, _ = gh_get_json(SETTINGS_URL, cfg)
+                if new_cfg:
+                    cfg = new_cfg
+                _, state_sha = gh_get_json(STATE_URL, state_obj)
+                gh_put_json(STATE_URL, state_obj, state_sha, "24/7 Worker State Sync")
+                last_gh_sync = now_s
+
+            run_once(cfg, state_obj)
+        except Exception as exc:
+            print(f"⚠️ Fehler im Zyklus: {exc}")
+
+        time.sleep(30)
