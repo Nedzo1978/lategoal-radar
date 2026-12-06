@@ -872,10 +872,12 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
     if new_cfg != st.session_state["saved_cfg"]:
         st.session_state["saved_cfg"] = new_cfg
         save_settings(new_cfg)
-games = _g_list if "_g_list" in locals() and _g_list else load_espn()
-if not games:
-    st.warning("Aktuell sind keine Spiele geladen. Bitte Seite neu laden.")
-    st.stop()
+@st.fragment(run_every="40s")
+def render_live_radar():
+    games = _g_list if "_g_list" in locals() and _g_list else load_espn()
+    if not games:
+        st.warning("Aktuell sind keine Spiele geladen. Bitte Seite neu laden.")
+        return
 
 bereits_alarmiert_hz = set()
 for r in st.session_state["alarm_log"]:
@@ -1403,13 +1405,4 @@ if st.session_state["alarm_log"]:
 else:
     st.caption("Noch keine Alarme aufgezeichnet. Sobald ein Live-Alarm ausgelöst wird, erscheint er hier automatisch.")
 
-
-@st.fragment(run_every="40s")
-def _bg_heartbeat():
-    if "hb_init" not in st.session_state:
-        st.session_state["hb_init"] = True
-    else:
-        st.rerun()
-
-_bg_heartbeat()
     
