@@ -334,8 +334,7 @@ def run_once(cfg, state_obj):
             and knapp_ok
             and dom_ok
             and g["druck"] >= cfg["min_druck"]
-            and trend_valid
-            and trend >= -3
+            and (not trend_valid or trend >= -3)
             and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.20)
         ):
             hz_tag = "HT1" if "1. HZ" in markt else "FT"
