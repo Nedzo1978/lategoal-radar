@@ -45,13 +45,36 @@ if "stat_history" not in st.session_state:
 
 STAT_HISTORY = st.session_state["stat_history"]
 
-if "alarm_log" not in st.session_state:
-    st.session_state["alarm_log"] = load_archive_rows()
-else:
-    st.session_state["alarm_log"] = load_archive_rows()
-
+st.session_state["alarm_log"] = load_archive_rows()
 try:
     _gh_tok = st.secrets.get("GH_TOKEN", "").strip()
+    if _gh_tok:
+        _r_ws = requests.get(
+            "https://github.com",
+            headers={"Authorization": f"Bearer {_gh_tok}", "Accept": "application/vnd.github+json"},
+            timeout=5,
+        )
+        if _r_ws.status_code == 200:
+            import base64 as _b64, json as _js
+            _ws_data = _js.loads(_b64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
+            _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
+            for _act in _ws_data.get("active_log", []):
+                if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
+                    st.session_state["alarm_log"].append(_act)
+except Exception:
+    pass
+
+if "saved_bankroll" not in st.session_state:
+    st.session_state["saved_bankroll"] = load_bankroll(40.0)
+if "saved_cfg" not in st.session_state:
+    st.session_state["saved_cfg"] = load_settings(DEFAULT_CFG)
+if "spoken_keys" not in st.session_state:
+    st.session_state["spoken_keys"] = {}
+if "goal_spoken" not in st.session_state:
+    st.session_state["goal_spoken"] = set()
+
+try:
+    TG_TOKEN = st.secrets.get("TG_TOKEN", "").strip()
     if _gh_tok:
         _r_ws = requests.get(
             "https://github.com",
