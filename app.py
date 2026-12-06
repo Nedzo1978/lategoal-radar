@@ -639,22 +639,22 @@ def load_espn():
         except Exception:
             return ()
 
-    @st.cache_data(ttl=35, show_spinner=False)
-def fetch_all_analyzed(leagues_tuple):
-    seen_l, evs_l = set(), []
-    with ThreadPoolExecutor(max_workers=10) as ex:
-        for batch in ex.map(fetch_league, leagues_tuple):
-            for e in batch:
-                eid = e.get("id")
-                if eid and eid not in seen_l:
-                    seen_l.add(eid)
-                    evs_l.append(e)
-    order_l = {"in": 0, "pre": 1, "post": 2}
-    evs_l.sort(key=lambda e: order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
-    with ThreadPoolExecutor(max_workers=10) as ex:
-        return list(ex.map(analyze, tuple(evs_l[:65])))
+   @st.cache_data(ttl=35, show_spinner=False)
+    def fetch_all_analyzed(leagues_tuple, _d_str):
+        seen_l, evs_l = set(), []
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            for batch in ex.map(fetch_league, leagues_tuple):
+                for e in batch:
+                    eid = e.get("id")
+                    if eid and eid not in seen_l:
+                        seen_l.add(eid)
+                        evs_l.append(e)
+        order_l = {"in": 0, "pre": 1, "post": 2}
+        evs_l.sort(key=lambda e: order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            return list(ex.map(analyze, tuple(evs_l[:65])))
 
-analyzed = fetch_all_analyzed(tuple(leagues_to_scan))
+    analyzed = fetch_all_analyzed(tuple(leagues_to_scan), date_str)
 
     now_ts = time.time()
     for g in analyzed:
