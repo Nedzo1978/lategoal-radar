@@ -639,7 +639,7 @@ def load_espn():
         except Exception:
             return ()
 
-   @st.cache_data(ttl=35, show_spinner=False)
+    @st.cache_data(ttl=35, show_spinner=False)
     def fetch_all_analyzed(leagues_tuple, _d_str):
         seen_l, evs_l = set(), []
         with ThreadPoolExecutor(max_workers=10) as ex:
