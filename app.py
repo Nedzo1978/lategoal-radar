@@ -549,22 +549,20 @@ def get_auto_profil():
     wd = datetime.now(ZoneInfo("Europe/Berlin")).weekday()
     return "🔥 Wochenende (Mehr Spiele & Tore)" if wd >= 4 else "⚡ Standard (Wochentags)"
 
-
 def get_preset_values(p_name):
     if p_name == "🎯 Profi-Filter (Sonntags-Sieger)":
-        return 82, 1.65, 2.25, 31, 38, 78, 84, True
+        return 82, 15, 1.65, 2.25, 31, 38, 78, 84, True
     if p_name == "🤖 Automatik (Wochentag / Wochenende)":
         p_name = get_auto_profil()
     if p_name == "🛡️ Konservativ (Hohe Trefferquote)":
-        return 82, 1.65, 2.25, 28, 38, 70, 82, True
+        return 82, 15, 1.65, 2.25, 28, 38, 70, 82, True
     if p_name == "🔥 Wochenende (Mehr Spiele & Tore)":
-        return 72, 1.50, 2.15, 22, 40, 62, 84, False
-    return 70, 1.60, 2.15, 25, 38, 65, 82, True
-
+        return 72, 10, 1.50, 2.15, 22, 40, 62, 84, False
+    return 70, 10, 1.60, 2.15, 25, 38, 65, 82, True
 
 st.title("⚽ LateGoal Radar 2.1")
 st.caption(
-    "Automatische Live-Analyse & Tor-Alarm für 1. Halbzeit (31–38') und Schlussphase (78–84') • 24/7 Worker aktiv"
+    "Automatische Live-Analyse & Tor-Alarm für 1. Halbzeit und Schlussphase • 24/7 Worker synchron"
 )
 if "audio_aktiv" not in st.session_state:
     st.session_state["audio_aktiv"] = False
@@ -587,7 +585,7 @@ with c_aud2:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 st.info(get_api_status_line())
 
-with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=False):
+with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Worker)", expanded=False):
     cfg = st.session_state["saved_cfg"]
     b1, b2 = st.columns(2)
     with b1:
@@ -608,13 +606,12 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
         )
         saved_prof = cfg.get("profil", "🎯 Profi-Filter (Sonntags-Sieger)")
         prof_idx = profile_opts.index(saved_prof) if saved_prof in profile_opts else 0
-        profil = st.selectbox("Strategie-Profil", profile_opts, index=prof_idx)
+        profil = st.selectbox("Vorlage wählen (danach mit Reglern frei anpassbar)", profile_opts, index=prof_idx)
 
     if profil != "🎛️ Eigene Werte" and profil != cfg.get("profil"):
-        min_druck, min_quote, max_quote, start_hz1, stop_hz1, start_hz2, stop_hz2, nur_knapp = get_preset_values(profil)
-        min_dom_diff = int(cfg.get("min_dom_diff", 15))
+        min_druck, min_dom_diff, min_quote, max_quote, start_hz1, stop_hz1, start_hz2, stop_hz2, nur_knapp = get_preset_values(profil)
     else:
-        min_druck = int(cfg.get("min_druck", 80))
+        min_druck = int(cfg.get("min_druck", 82))
         min_dom_diff = int(cfg.get("min_dom_diff", 15))
         min_quote = float(cfg.get("min_quote", 1.65))
         max_quote = float(cfg.get("max_quote", 2.25))
@@ -623,6 +620,9 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
         start_hz2 = int(cfg.get("start_hz2", 78))
         stop_hz2 = int(cfg.get("stop_hz2", 84))
         nur_knapp = bool(cfg.get("nur_knapp", True))
+
+    if profil == "🤖 Automatik (Wochentag / Wochenende)":
+        st.info(f"📅 Heute aktiv: **{get_auto_profil()}**")
 
     c1, c2, c3 = st.columns(3)
     with c1:
