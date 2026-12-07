@@ -857,7 +857,7 @@ if aktive_alarme:
             else f"Achtung Tor-Alarm! {neue_ansagen[0]}"
         )
         st.session_state["last_spoken_txt"] = gesamt_txt
-        # play_alarm(gesamt_txt)
+        # play_alarm(gesamt_txt)  <-- Auskommentiert: Kein Autoplay mehr beim Aktualisieren!
     if st.button("🔊 Alarm-Ansage nochmal anhören"):
         play_alarm(ansage_txt)
 else:
