@@ -2,7 +2,7 @@
   "profil": "🎛️ Eigene Werte",
   "min_druck": 75,
   "min_dom_diff": 10,
-  "min_quote": 1.75,
+  "min_quote": 1.7,
   "max_quote": 2.2,
   "start_hz1": 28,
   "stop_hz1": 36,
