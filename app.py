@@ -715,7 +715,7 @@ for g in games:
     tore_ges = g["th"] + g["tg"]
     diff_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
     if hz_tag == "hz1":
-        stand_ok = (tore_ges == 0) and diff_ok
+        stand_ok = (tore_ges <= 1) and diff_ok
         im_fenster = start_hz1 <= g["min"] <= stop_hz1
     else:
         stand_ok = (1 <= tore_ges <= 3) and diff_ok
@@ -741,52 +741,7 @@ if "goal_spoken" not in st.session_state:
 
 alle_ansagen = []
 
-# 1. Neue Alarme einsammeln
-for r in st.session_state["alarm_log"]:
-    if str(r.get("Ergebnis", "")).startswith("⏳"):
-        hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
-        sp_key = f"{r.get('Spiel', '')}_{hz_r}"
-        if sp_key and sp_key not in st.session_state["bereits_gesprochen_ids"]:
-            st.session_state["bereits_gesprochen_ids"].add(sp_key)
-            q_val = float(str(r.get("Quote", "1.80")).replace(",", "."))
-            alle_ansagen.append(
-                f"Achtung Tor-Alarm! {str(r.get('Spiel', '')).replace(' vs. ', ' gegen ')}, {r.get('Tipp', '')} Tore, Quote {quote_sprachlich(q_val)}."
-            )
-
-# 2. Neue Tor-Treffer einsammeln
-g_map = {str(x["id"]): x for x in games}
-for entry in st.session_state["alarm_log"]:
-    if not str(entry.get("Ergebnis", "")).startswith("⏳"):
-        continue
-    eid_str = str(entry.get("eid") or entry.get("_eid") or "")
-    ziel = entry.get("ziel_tore")
-    if ziel is None and entry.get("_tore") is not None:
-        ziel = int(entry.get("_tore", 0)) + 1
-    g_cur = g_map.get(eid_str)
-    if not g_cur:
-        continue
-
-    is_hz1 = "1. HZ" in str(entry.get("Tipp", ""))
-    if ziel is not None and (g_cur["th"] + g_cur["tg"]) >= ziel:
-        entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
-        hit_key = f"hit_{entry.get('key') or entry.get('_key') or eid_str}"
-        if hit_key not in st.session_state["goal_spoken"]:
-            st.session_state["goal_spoken"].add(hit_key)
-            alle_ansagen.append(
-                f"Tooor! Treffer bei {g_cur['heim']} gegen {g_cur['gast']}! Neuer Spielstand {g_cur['th']} zu {g_cur['tg']}."
-            )
-    elif is_hz1 and (g_cur["det"] == "HT" or g_cur["min"] >= 46 or g_cur["state"] == "post"):
-        entry["Ergebnis"] = f"❌ Daneben (HZ {g_cur['th']}:{g_cur['tg']})"
-    elif not is_hz1 and g_cur["state"] == "post":
-        entry["Ergebnis"] = f"❌ Daneben ({g_cur['th']}:{g_cur['tg']})"
-
-sync_completed_alarms(st.session_state["alarm_log"])
-
-# 3. Nur EIN EINZIGES MAL abspielen (Alarme + Tor-Treffer zusammen)
-if alle_ansagen:
-    gesamt_txt = " ... ".join(alle_ansagen)
-    st.session_state["last_spoken_txt"] = gesamt_txt
-    play_alarm(gesamt_txt)
+# 1. ZUERST neue Live-Alarme ins Log eintragen (damit sie sofort angesagt werden!)
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
