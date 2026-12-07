@@ -1,6 +1,6 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 import time
@@ -137,17 +137,18 @@ def _clean_league_name(ev, fallback="International"):
     return fallback
 
 
-def fetch_board(code):
+def fetch_board_raw(code, date_str=None):
     try:
-        data = requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6).json()
+        url = f"{BASE_URL}/{code}/scoreboard" + (f"?dates={date_str}" if date_str else "")
+        data = requests.get(url, timeout=6).json()
         board_lg = next(iter(data.get("leagues", ())), {})
         board_name = (board_lg.get("name") or board_lg.get("shortName") or "").strip()
         evs = data.get("events", ())
         for ev in evs:
             ev["_liga_label"] = _clean_league_name(ev, fallback=board_name or code)
-        return evs
+        return evs, data.get("leagues", ())
     except Exception:
-        return ()
+        return (), ()
 
 
 def analyze_ev(ev):
@@ -244,9 +245,27 @@ def append_archive(rows):
         payload["sha"] = sha
     requests.put(ARCHIVE_URL, headers=gh_headers(), json=payload, timeout=10)
 def run_once(cfg, state_obj):
-    seen, all_evs = set(), []
-    with ThreadPoolExecutor(max_workers=10) as ex:
-        for board in ex.map(fetch_board, EXTRA_LEAGUES):
+    tz_de = ZoneInfo("Europe/Berlin")
+    now_de = datetime.now(tz_de)
+    dates_check = (now_de.strftime("%Y%m%d"), (now_de - timedelta(days=1)).strftime("%Y%m%d"))
+
+    seen, all_evs, active_slugs = set(), [], set(EXTRA_LEAGUES)
+    for d_s in dates_check:
+        evs_all, lgs_all = fetch_board_raw("all", d_s)
+        for lg in lgs_all:
+            sl = (lg.get("slug") or "").strip()
+            ln_chk = (lg.get("name") or sl).lower()
+            if sl and not any(x in ln_chk for x in BLOCKED_LEAGUE_KEYWORDS):
+                active_slugs.add(sl)
+        for ev in evs_all:
+            nm = f"{ev.get('name', '')} {ev.get('_liga_label', '')}".lower()
+            if not any(x in nm for x in BLOCKED_LEAGUE_KEYWORDS) and ev["id"] not in seen:
+                seen.add(ev["id"])
+                all_evs.append(ev)
+
+    tasks = [(sl, d_s) for sl in active_slugs if sl != "all" for d_s in dates_check]
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for board, _ in ex.map(lambda p: fetch_board_raw(p[0], p[1]), tasks):
             for ev in board:
                 nm = f"{ev.get('name', '')} {ev.get('_liga_label', '')}".lower()
                 if any(x in nm for x in BLOCKED_LEAGUE_KEYWORDS):
