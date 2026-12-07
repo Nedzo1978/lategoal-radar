@@ -610,25 +610,46 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
         prof_idx = profile_opts.index(saved_prof) if saved_prof in profile_opts else 0
         profil = st.selectbox("Strategie-Profil", profile_opts, index=prof_idx)
 
-    if profil != "🎛️ Eigene Werte":
+    if profil != "🎛️ Eigene Werte" and profil != cfg.get("profil"):
         min_druck, min_quote, max_quote, start_hz1, stop_hz1, start_hz2, stop_hz2, nur_knapp = get_preset_values(profil)
-        if profil == "🤖 Automatik (Wochentag / Wochenende)":
-            st.info(f"📅 Heute aktiv: **{get_auto_profil()}**")
         min_dom_diff = int(cfg.get("min_dom_diff", 15))
     else:
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            min_druck = st.slider("Mindest-Druck für Alarm", 50, 95, int(cfg.get("min_druck", 82)))
-            min_dom_diff = st.slider("Min. Druck-Unterschied H/G (0 = aus)", 0, 50, 15, step=5)
-            min_quote = st.slider("Mindestquote", 1.20, 2.50, float(cfg.get("min_quote", 1.65)), 0.05)
-        with c2:
-            start_hz1 = st.slider("1. HZ Alarm ab Minute", 15, 35, int(cfg.get("start_hz1", 31)))
-            stop_hz1 = st.slider("1. HZ Alarm bis Minute", 35, 44, int(cfg.get("stop_hz1", 38)))
-            max_quote = st.slider("Maximalquote", 1.60, 4.00, float(cfg.get("max_quote", 2.25)), 0.05)
-        with c3:
-            start_hz2 = st.slider("2. HZ Alarm ab Minute", 55, 82, int(cfg.get("start_hz2", 78)))
-            stop_hz2 = st.slider("2. HZ Alarm bis Minute", 75, 88, int(cfg.get("stop_hz2", 84)))
-            nur_knapp = st.checkbox("Nur knappe Spiele (max. 1 Tor Unterschied)", value=bool(cfg.get("nur_knapp", True)))
+        min_druck = int(cfg.get("min_druck", 80))
+        min_dom_diff = int(cfg.get("min_dom_diff", 15))
+        min_quote = float(cfg.get("min_quote", 1.65))
+        max_quote = float(cfg.get("max_quote", 2.25))
+        start_hz1 = int(cfg.get("start_hz1", 31))
+        stop_hz1 = int(cfg.get("stop_hz1", 38))
+        start_hz2 = int(cfg.get("start_hz2", 78))
+        stop_hz2 = int(cfg.get("stop_hz2", 84))
+        nur_knapp = bool(cfg.get("nur_knapp", True))
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        min_druck = st.slider("Mindest-Druck für Alarm", 50, 95, min_druck)
+        min_dom_diff = st.slider("Min. Druck-Unterschied H/G (0 = aus)", 0, 50, min_dom_diff, step=5)
+        min_quote = st.slider("Mindestquote", 1.20, 2.50, min_quote, 0.05)
+    with c2:
+        start_hz1 = st.slider("1. HZ Alarm ab Minute", 15, 35, start_hz1)
+        stop_hz1 = st.slider("1. HZ Alarm bis Minute", 35, 44, stop_hz1)
+        max_quote = st.slider("Maximalquote", 1.60, 4.00, max_quote, 0.05)
+    with c3:
+        start_hz2 = st.slider("2. HZ Alarm ab Minute", 55, 82, start_hz2)
+        stop_hz2 = st.slider("2. HZ Alarm bis Minute", 75, 88, stop_hz2)
+        nur_knapp = st.checkbox("Nur knappe Spiele (max. 1 Tor Unterschied)", value=nur_knapp)
+
+    if any([
+        min_druck != cfg.get("min_druck"),
+        min_dom_diff != cfg.get("min_dom_diff"),
+        min_quote != cfg.get("min_quote"),
+        max_quote != cfg.get("max_quote"),
+        start_hz1 != cfg.get("start_hz1"),
+        stop_hz1 != cfg.get("stop_hz1"),
+        start_hz2 != cfg.get("start_hz2"),
+        stop_hz2 != cfg.get("stop_hz2"),
+        nur_knapp != cfg.get("nur_knapp"),
+    ]):
+        profil = "🎛️ Eigene Werte"
 
     new_cfg = {
         "profil": profil, "min_druck": min_druck, "min_dom_diff": min_dom_diff,
@@ -667,18 +688,19 @@ for g in games:
     if f"{g['id']}_{hz_tag}" in bereits_alarmiert_hz or f"{spiel_name}_{hz_tag}" in bereits_alarmiert_hz:
         continue
     tore_ges = g["th"] + g["tg"]
+    diff_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
     if hz_tag == "hz1":
-        stand_ok = tore_ges == 0
+        stand_ok = (tore_ges == 0) and diff_ok
         im_fenster = start_hz1 <= g["min"] <= stop_hz1
     else:
-        stand_ok = (1 <= tore_ges <= 3) and (abs(g["th"] - g["tg"]) == 1)
+        stand_ok = (1 <= tore_ges <= 3) and diff_ok
         im_fenster = start_hz2 <= g["min"] <= stop_hz2
     if not (stand_ok and im_fenster):
         continue
     quote_ok = min_quote <= g["quote"] <= max_quote
     dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= min_dom_diff
     trend_ok = g["trend"] >= -5
-    if quote_ok and dom_ok and g["druck"] >= max(min_druck, 82) and trend_ok:
+    if quote_ok and dom_ok and g["druck"] >= min_druck and trend_ok:
         aktive_alarme.append(g)
 
 if "bereits_gesprochen_ids" not in st.session_state:
