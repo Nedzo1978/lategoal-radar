@@ -316,11 +316,12 @@ def run_once(cfg, state_obj):
     if completed:
         append_archive(completed)
 
-    min_druck_eff = max(int(cfg.get("min_druck", 82)), 82)
-    start_hz1 = max(int(cfg.get("start_hz1", 31)), 31)
+    min_druck_eff = int(cfg.get("min_druck", 82))
+    start_hz1 = int(cfg.get("start_hz1", 31))
     stop_hz1 = int(cfg.get("stop_hz1", 38))
-    start_hz2 = max(int(cfg.get("start_hz2", 78)), 78)
+    start_hz2 = int(cfg.get("start_hz2", 78))
     stop_hz2 = int(cfg.get("stop_hz2", 84))
+    nur_knapp = bool(cfg.get("nur_knapp", True))
 
     for g in analyzed:
         det_low = str(g.get("det", "")).lower()
@@ -345,23 +346,24 @@ def run_once(cfg, state_obj):
             trend, trend_valid = mom_druck - prev_druck, True
 
         tore_ges = g["th"] + g["tg"]
+        diff_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
         is_1h = g["min"] <= 45 and "2h" not in det_low
         if is_1h:
-            stand_ok = tore_ges == 0
+            stand_ok = (tore_ges == 0) and diff_ok
             zeit_ok = start_hz1 <= g["min"] <= stop_hz1
         else:
-            stand_ok = (1 <= tore_ges <= 3) and (abs(g["th"] - g["tg"]) == 1)
+            stand_ok = (1 <= tore_ges <= 3) and diff_ok
             zeit_ok = start_hz2 <= g["min"] <= stop_hz2
 
         quote, markt = get_live_odds(g["min"], tore_ges, g["state"])
-        dom_ok = g.get("dom_diff", 100) >= int(cfg.get("min_dom_diff", 15))
+        dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= int(cfg.get("min_dom_diff", 15))
         if (
             stand_ok
             and zeit_ok
             and dom_ok
             and g["druck"] >= min_druck_eff
-            and (not trend_valid or trend >= -3)
-            and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.25)
+            and (not trend_valid or trend >= -5)
+            and float(cfg.get("min_quote", 1.65)) <= quote <= float(cfg.get("max_quote", 2.25))
         ):
             hz_tag = "HT1" if "1. HZ" in markt else "FT"
             log_key = f"{g['id']}_{hz_tag}"
