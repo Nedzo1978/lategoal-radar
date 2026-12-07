@@ -26,17 +26,17 @@ CSV_COLS = (
 )
 
 DEFAULT_CFG = {
-    "profil": "🎯 Scharf (Profi-Filter)",
-    "min_druck": 82,
+    "profil": "🎛️ Eigene Werte",
+    "min_druck": 76,
     "min_dom_diff": 0,
     "max_dom_diff": 24,
     "max_trend": 14,
-    "min_quote": 1.65,
-    "max_quote": 2.25,
-    "start_hz1": 31,
-    "stop_hz1": 38,
-    "start_hz2": 78,
-    "stop_hz2": 84,
+    "min_quote": 1.70,
+    "max_quote": 2.15,
+    "start_hz1": 28,
+    "stop_hz1": 36,
+    "start_hz2": 76,
+    "stop_hz2": 82,
     "nur_knapp": True,
     "risiko_pct": 5.0,
 }
@@ -377,7 +377,10 @@ def run_once(cfg, state_obj):
             zeit_ok = start_hz2 <= g["min"] <= stop_hz2
 
         quote, markt = get_live_odds(g["min"], tore_ges, g["state"])
-        dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= int(cfg.get("min_dom_diff", 15))
+        dom_diff = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0))
+        dom_ok = int(cfg.get("min_dom_diff", 0)) <= dom_diff <= int(cfg.get("max_dom_diff", 100))
+        trend_ok = (not trend_valid) or (-5 <= trend <= int(cfg.get("max_trend", 100)))
+
         if (
             stand_ok
             and zeit_ok
