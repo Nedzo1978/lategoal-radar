@@ -739,9 +739,6 @@ if "bereits_gesprochen_ids" not in st.session_state:
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
-alle_ansagen = []
-
-# 1. ZUERST neue Live-Alarme ins Log eintragen (damit sie sofort angesagt werden!)
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
@@ -767,40 +764,79 @@ if aktive_alarme:
     col_al, col_bet = st.columns((3.0, 1))
     with col_al:
         html(
-            f"[[div class='alarm-box']]🚨 TOR-ALARM ({len(aktive_alarme)} {'SPIEL' if len(aktive_alarme) == 1 else 'SPIELE'}) • JETZT HANDELN![[/div]]"
+            f"<div class='alarm-box'>🚨 TOR-ALARM ({len(aktive_alarme)} {'SPIEL' if len(aktive_alarme) == 1 else 'SPIELE'}) • JETZT HANDELN!</div>"
         )
         card_cols = st.columns(3)
         for idx, g in enumerate(aktive_alarme):
             with card_cols[idx % 3]:
                 html(
-                    f"[[div class='alarm-card' style='padding:10px 12px;margin-bottom:8px;']][[div class='alarm-card-top']]#{idx+1} • {g['min']}. Min. ({g['th']}:{g['tg']})[[/div]][[div class='alarm-card-match' style='font-size:14px;']]{g['heim']} vs. {g['gast']}[[/div]][[div class='alarm-card-tip' style='font-size:13px;padding:4px 8px;']]🎯 {g['markt']} @ {g['quote']:.2f}[[/div]][[div class='alarm-card-meta']]🔥 {g['druck']} (🏠{g.get('druck_heim', 0)}|✈️{g.get('druck_gast', 0)}) • 📈 {g['trend']:+}%[[/div]][[/div]]"
+                    f"<div class='alarm-card' style='padding:10px 12px;margin-bottom:8px;'><div class='alarm-card-top'>#{idx+1} • {g['min']}. Min. ({g['th']}:{g['tg']})</div><div class='alarm-card-match' style='font-size:14px;'>{g['heim']} vs. {g['gast']}</div><div class='alarm-card-tip' style='font-size:13px;padding:4px 8px;'>🎯 {g['markt']} @ {g['quote']:.2f}</div><div class='alarm-card-meta'>🔥 {g['druck']} (🏠{g.get('druck_heim', 0)}|✈️{g.get('druck_gast', 0)}) • 📈 {g['trend']:+}%</div></div>"
                 )
     with col_bet:
         html(
-            f"[[div class='bet-box']][[b]]💰 EMPFOHLENER EINSATZ[[/b]][[br]][[span style='font-size:28px;color:#ffd54f;font-weight:bold;']]{wetteinsatz:.2f} €[[/span]][[br]][[small]]{risiko_pct:.1f}% von {bankroll:.2f} € Bankroll[[/small]][[/div]]"
+            f"<div class='bet-box'><b>💰 EMPFOHLENER EINSATZ</b><br><span style='font-size:28px;color:#ffd54f;font-weight:bold;'>{wetteinsatz:.2f} €</span><br><small>{risiko_pct:.1f}% von {bankroll:.2f} € Bankroll</small></div>"
         )
-    neue_ansagen = []
-    for a_item in aktive_alarme:
-        sp_key = f"{a_item['heim']} vs. {a_item['gast']}_{'hz1' if a_item['min'] <= 45 else 'hz2'}"
-        if sp_key not in st.session_state["bereits_gesprochen_ids"]:
-            st.session_state["bereits_gesprochen_ids"].add(sp_key)
-            q_s = quote_sprachlich(a_item["quote"])
-            neue_ansagen.append(
-                f"{a_item['heim']} gegen {a_item['gast']}, {a_item['markt']} Tore, Quote {q_s}."
-            )
-
     q_txt = quote_sprachlich(top_a["quote"])
     ansage_txt = f"Achtung Tor-Alarm! {top_a['heim']} gegen {top_a['gast']}. {top_a['markt']} Tore. Quote {q_txt}."
-    if neue_ansagen:
-        gesamt_txt = (
-            f"Achtung Tor-Alarm für {len(neue_ansagen)} Spiele! " + " ... ".join(neue_ansagen)
-            if len(neue_ansagen) > 1
-            else f"Achtung Tor-Alarm! {neue_ansagen[0]}"
-        )
-        st.session_state["last_spoken_txt"] = gesamt_txt
-        # play_alarm(gesamt_txt)  <-- Auskommentiert: Kein Autoplay mehr beim Aktualisieren!
     if st.button("🔊 Alarm-Ansage nochmal anhören"):
         play_alarm(ansage_txt)
+else:
+    c_inf1, c_inf2 = st.columns((4, 1))
+    live_cnt = sum(1 for x in games if x["state"] == "in")
+    c_inf1.info(
+        f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
+    )
+    if c_inf2.button("🔊 Ansage testen", use_container_width=True):
+        play_alarm("Test-Ansage. Sprachausgabe für LateGoal Radar ist aktiv!")
+
+alle_ansagen = []
+
+# 1. Alle neuen Alarme (Live + Worker) einsammeln
+for r in st.session_state["alarm_log"]:
+    if str(r.get("Ergebnis", "")).startswith("⏳"):
+        hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
+        sp_key = f"{r.get('Spiel', '')}_{hz_r}"
+        if sp_key and sp_key not in st.session_state["bereits_gesprochen_ids"]:
+            st.session_state["bereits_gesprochen_ids"].add(sp_key)
+            q_val = float(str(r.get("Quote", "1.80")).replace(",", "."))
+            alle_ansagen.append(
+                f"Achtung Tor-Alarm! {str(r.get('Spiel', '')).replace(' vs. ', ' gegen ')}, {r.get('Tipp', '')} Tore, Quote {quote_sprachlich(q_val)}."
+            )
+
+# 2. Neue Tor-Treffer einsammeln
+g_map = {str(x["id"]): x for x in games}
+for entry in st.session_state["alarm_log"]:
+    if not str(entry.get("Ergebnis", "")).startswith("⏳"):
+        continue
+    eid_str = str(entry.get("eid") or entry.get("_eid") or "")
+    ziel = entry.get("ziel_tore")
+    if ziel is None and entry.get("_tore") is not None:
+        ziel = int(entry.get("_tore", 0)) + 1
+    g_cur = g_map.get(eid_str)
+    if not g_cur:
+        continue
+
+    is_hz1 = "1. HZ" in str(entry.get("Tipp", ""))
+    if ziel is not None and (g_cur["th"] + g_cur["tg"]) >= ziel:
+        entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
+        hit_key = f"hit_{entry.get('key') or entry.get('_key') or eid_str}"
+        if hit_key not in st.session_state["goal_spoken"]:
+            st.session_state["goal_spoken"].add(hit_key)
+            alle_ansagen.append(
+                f"Tooor! Treffer bei {g_cur['heim']} gegen {g_cur['gast']}! Neuer Spielstand {g_cur['th']} zu {g_cur['tg']}."
+            )
+    elif is_hz1 and (g_cur["det"] == "HT" or g_cur["min"] >= 46 or g_cur["state"] == "post"):
+        entry["Ergebnis"] = f"❌ Daneben (HZ {g_cur['th']}:{g_cur['tg']})"
+    elif not is_hz1 and g_cur["state"] == "post":
+        entry["Ergebnis"] = f"❌ Daneben ({g_cur['th']}:{g_cur['tg']})"
+
+sync_completed_alarms(st.session_state["alarm_log"])
+
+# 3. Nur EIN EINZIGES MAL abspielen (Alarme + Tor-Treffer zusammen)
+if alle_ansagen:
+    gesamt_txt = " ... ".join(alle_ansagen)
+    st.session_state["last_spoken_txt"] = gesamt_txt
+    play_alarm(gesamt_txt)
 else:
     c_inf1, c_inf2 = st.columns((4, 1))
     live_cnt = sum(1 for x in games if x["state"] == "in")
