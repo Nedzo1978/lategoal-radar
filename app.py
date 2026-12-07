@@ -519,7 +519,7 @@ def load_espn():
         if g["state"] == "in":
             sh_list = STAT_HISTORY.setdefault(g["id"], [])
             sh_list.append((now_ts, g["min"], g["basis"], g["hst"] + g["gst"], g["hs"] + g["gs"], g["hc"] + g["gc"]))
-            sh_list[:] = [x for x in sh_list if now_ts - x <= 1200]
+            sh_list[:] = [x for x in sh_list if isinstance(x, (int, float)) and (now_ts - x) <= 1200]
             old_s = [x for x in sh_list if 360 <= now_ts - x <= 780]
             if old_s:
                 _, old_min, old_basis, _, _, _ = old_s[-1]
