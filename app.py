@@ -723,8 +723,9 @@ for g in games:
     if not (stand_ok and im_fenster):
         continue
     quote_ok = min_quote <= g["quote"] <= max_quote
-    dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= min_dom_diff
-    trend_ok = g["trend"] >= -5
+    dom_diff = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0))
+    dom_ok = min_dom_diff <= dom_diff <= max_dom_diff
+    trend_ok = -5 <= g["trend"] <= max_trend
     if quote_ok and dom_ok and g["druck"] >= min_druck and trend_ok:
         aktive_alarme.append(g)
 
