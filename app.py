@@ -1,6 +1,6 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 import io
 from itertools import islice
 import json
@@ -448,59 +448,71 @@ def analyze(ev):
         "basis": basis, "faktor": faktor, "bonus": bonus, "dom_team": dom_team,
     }
 def load_espn():
-    date_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y%m%d")
-    raw_lg = get_dynamic_leagues()
-    leagues_to_scan = []
-    if isinstance(raw_lg, dict):
-        leagues_to_scan = list(raw_lg.items())
-    elif isinstance(raw_lg, (list, tuple)):
-        for x in raw_lg:
-            if isinstance(x, str):
-                leagues_to_scan.append((x, x.upper()))
-            elif isinstance(x, (list, tuple)) and len(x) >= 2:
-                leagues_to_scan.append((x[0], x[1]))
-    if not leagues_to_scan:
-        leagues_to_scan = [
-            ("ger.1", "🇩🇪 Bundesliga"), ("ger.2", "🇩🇪 2. Bundesliga"), ("ger.dfb_pokal", "🇩🇪 DFB-Pokal"),
-            ("eng.1", "🇬🇧 Premier League"), ("esp.1", "🇪🇸 La Liga"), ("ita.1", "🇮🇹 Serie A"),
-            ("fra.1", "🇫🇷 Ligue 1"), ("uefa.champions", "🇪🇺 Champions League"),
-            ("uefa.europa", "🇪🇺 Europa League"), ("esp.copa_del_rey", "🇪🇸 Copa del Rey"),
-        ]
-    if not any(c == "all" for c, _ in leagues_to_scan):
-        leagues_to_scan.append(("all", "🌍 Weltweit / Pokale"))
+    tz_de = ZoneInfo("Europe/Berlin")
+    now_de = datetime.now(tz_de)
+    dates_to_check = (
+        now_de.strftime("%Y%m%d"),
+        (now_de - timedelta(days=1)).strftime("%Y%m%d"),
+    )
 
-    def fetch_league(item):
-        code, label = item[0], item[1]
+    def fetch_board(params):
+        code, d_str, label = params
         try:
-            r = requests.get(f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=8).json()
+            r = requests.get(f"{BASE_URL}/{code}/scoreboard?dates={d_str}", timeout=8).json()
+            board_lg = next(iter(r.get("leagues", ())), {})
+            board_name = (board_lg.get("name") or board_lg.get("shortName") or "").strip()
             evs = r.get("events", ())
             for ev in evs:
                 real_lg = (
                     ev.get("league", {}).get("name")
                     or ev.get("league", {}).get("shortName")
-                    or ev.get("season", {}).get("slug", "").replace("-", " ").title()
+                    or board_name
                 )
-                ev["_liga_label"] = real_lg.strip() if (real_lg and real_lg.strip().lower() not in ("all", "international", "weltweit / pokale", "soccer")) else label
-            return evs
+                ev["_liga_label"] = (
+                    real_lg.strip()
+                    if (real_lg and real_lg.strip().lower() not in ("all", "international", "weltweit / pokale", "soccer"))
+                    else label
+                )
+            return evs, r.get("leagues", ())
         except Exception:
-            return ()
+            return (), ()
 
     @st.cache_data(ttl=35, show_spinner=False)
-    def fetch_all_analyzed(leagues_tuple, _d_str):
-        seen_l, evs_l = set(), []
-        with ThreadPoolExecutor(max_workers=10) as ex:
-            for batch in ex.map(fetch_league, leagues_tuple):
-                for e in batch:
+    def fetch_all_analyzed(dates_tuple):
+        seen_l, evs_l, discovered_slugs = set(), [], {}
+        for d_str in dates_tuple:
+            evs_all, lgs_all = fetch_board(("all", d_str, "🌍 Weltweit"))
+            for e in evs_all:
+                eid = e.get("id")
+                if eid and eid not in seen_l:
+                    seen_l.add(eid)
+                    evs_l.append(e)
+            for lg in lgs_all:
+                slug = (lg.get("slug") or "").strip()
+                lname = (lg.get("name") or lg.get("shortName") or slug).strip()
+                if slug and slug != "all" and not any(k in lname.lower() for k in BLOCKED_LEAGUE_KEYWORDS):
+                    discovered_slugs[slug] = lname
+
+        tasks = [(slug, d_str, lname) for slug, lname in discovered_slugs.items() for d_str in dates_tuple]
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            for batch_evs, _ in ex.map(fetch_board, tasks):
+                for e in batch_evs:
                     eid = e.get("id")
                     if eid and eid not in seen_l:
                         seen_l.add(eid)
                         evs_l.append(e)
+
+        evs_l = [
+            e for e in evs_l
+            if (e.get("status") or {}).get("type", {}).get("state") in ("in", "pre")
+            or (e.get("date", "")[:10].replace("-", "") == dates_tuple[0])
+        ]
         order_l = {"in": 0, "pre": 1, "post": 2}
         evs_l.sort(key=lambda e: order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
-        with ThreadPoolExecutor(max_workers=10) as ex:
-            return list(ex.map(analyze, tuple(evs_l[:65])))
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            return list(ex.map(analyze, tuple(evs_l[:140])))
 
-    analyzed = fetch_all_analyzed(tuple(leagues_to_scan), date_str)
+    analyzed = fetch_all_analyzed(dates_to_check)
     order = {"in": 0, "pre": 1, "post": 2}
     now_ts = time.time()
     for g in analyzed:
@@ -545,6 +557,7 @@ def load_espn():
             elif g["min"] > pts[-1]["min"]:
                 pts.append(entry)
     return sorted(analyzed, key=lambda x: (order.get(x["state"], 3), -x["druck"], x["ln"]))
+
 def get_auto_profil():
     wd = datetime.now(ZoneInfo("Europe/Berlin")).weekday()
     return "🔥 Wochenende (Mehr Spiele & Tore)" if wd >= 4 else "⚡ Standard (Wochentags)"
