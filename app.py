@@ -1,8 +1,11 @@
+import base64
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import io
 from itertools import islice
+import json
 import math
+import re
 import struct
 import time
 import wave
@@ -21,22 +24,35 @@ from github_archive import (
     save_settings,
 )
 from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues, get_sportmonks_boost
+
 st.set_page_config(page_title="LateGoal Radar 2.1", layout="wide")
 st_autorefresh(interval=60000, key="datarefresh")
 
+GITHUB_USER = "Nedzo1978"
+GITHUB_REPO = "lategoal-radar"
+WORKER_STATE_URL = ".".join(("https://api", "github", "com")) + f"/repos/{GITHUB_USER}/{GITHUB_REPO}/contents/worker_state.json"
+BASE_URL = ".".join(("https://site", "api", "espn", "com")) + "/apis/site/v2/sports/soccer"
+
+BLOCKED_LEAGUE_KEYWORDS = (
+    "laliga 2", "segunda", "serie b", "chilean", "primera división",
+    "argentine", "liga profesional", "u17", "u18", "u19", "u20", "u21", "u23", "women"
+)
+
+
 def send_telegram(msg):
     return
-             
+
+
 DEFAULT_CFG = {
-    "profil": "⚡ Standard",
-    "min_druck": 70,
+    "profil": "🎯 Profi-Filter (Sonntags-Sieger)",
+    "min_druck": 82,
     "min_dom_diff": 15,
-    "min_quote": 1.60,
-    "max_quote": 2.15,
-    "start_hz1": 25,
+    "min_quote": 1.65,
+    "max_quote": 2.25,
+    "start_hz1": 31,
     "stop_hz1": 38,
-    "start_hz2": 65,
-    "stop_hz2": 82,
+    "start_hz2": 78,
+    "stop_hz2": 84,
     "nur_knapp": True,
     "risiko_pct": 5.0,
 }
@@ -47,21 +63,19 @@ if "stat_history" not in st.session_state:
     st.session_state["stat_history"] = {}
 
 STAT_HISTORY = st.session_state["stat_history"]
-
 st.session_state["alarm_log"] = load_archive_rows()
 try:
     _gh_tok = st.secrets.get("GH_TOKEN", "").strip()
     if _gh_tok:
         _r_ws = requests.get(
-            "https://github.com",
+            WORKER_STATE_URL,
             headers={"Authorization": f"Bearer {_gh_tok}", "Accept": "application/vnd.github+json"},
             timeout=5,
         )
         if _r_ws.status_code == 200:
-            import base64 as _b64, json as _js
-            _ws_data = _js.loads(_b64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
+            _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
             _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
-            for _act in _ws_data.get("active_log", []):
+            for _act in _ws_data.get("active_log", ()):
                 if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
                     st.session_state["alarm_log"].append(_act)
 except Exception:
@@ -76,29 +90,9 @@ if "spoken_keys" not in st.session_state:
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
-try:
-    TG_TOKEN = st.secrets.get("TG_TOKEN", "").strip()
-    if _gh_tok:
-        _r_ws = requests.get(
-            "https://github.com",
-            headers={"Authorization": f"Bearer {_gh_tok}", "Accept": "application/vnd.github+json"},
-            timeout=5,
-        )
-        if _r_ws.status_code == 200:
-            import base64 as _b64, json as _js
-            _ws_data = _js.loads(_b64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
-            _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
-            for _act in _ws_data.get("active_log", []):
-                if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
-                    st.session_state["alarm_log"].append(_act)
-except Exception:
-    pass
-
 
 def html(t):
-    st.markdown(
-        t.replace("[[", "<").replace("]]", ">"), unsafe_allow_html=True
-    )
+    st.markdown(t.replace("[[", "<").replace("]]", ">"), unsafe_allow_html=True)
 
 
 def make_beep_wav():
@@ -110,25 +104,17 @@ def make_beep_wav():
         frames = bytearray()
         for freq, dur in ((880, 0.15), (0, 0.05), (1150, 0.25)):
             for i in range(int(22050 * dur)):
-                val = (
-                    int(16000 * math.sin(2 * math.pi * freq * i / 22050))
-                    if freq > 0
-                    else 0
-                )
+                val = int(16000 * math.sin(2 * math.pi * freq * i / 22050)) if freq > 0 else 0
                 frames += struct.pack("<h", val)
         wf.writeframes(bytes(frames))
     return buf.getvalue()
-def quote_sprachlich(q):
-    euro, cent = f"{float(q):.2f}".split(".")
-    if cent == "00":
-        return f"{int(euro)} Komma null null"
-    if cent.startswith("0"):
-        return f"{int(euro)} Komma null {int(cent)}"
-    return f"{int(euro)} Komma {int(cent)}"
+
 
 def _zahl_de(n):
-    einer = ("null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun",
-             "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn")
+    einer = (
+        "null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun",
+        "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn"
+    )
     zehner = ("", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig")
     if n < 20:
         return einer[n]
@@ -138,6 +124,7 @@ def _zahl_de(n):
     prefix = "ein" if e == 1 else einer[e]
     return f"{prefix}und{zehner[z]}"
 
+
 def quote_sprachlich(q):
     euro, cent = f"{float(q):.2f}".split(".")
     e_txt = _zahl_de(int(euro))
@@ -146,9 +133,7 @@ def quote_sprachlich(q):
     if cent.startswith("0"):
         return f"{e_txt} Komma null {_zahl_de(int(cent))}"
     return f"{e_txt} Komma {_zahl_de(int(cent))}"
-
 def play_alarm(text):
-    import base64
     b64_audio = ""
     mime = "audio/mp3"
     try:
@@ -160,61 +145,29 @@ def play_alarm(text):
         mime = "audio/wav"
 
     html(
-        f"""
-        [[audio id="lategoal-voice" controls autoplay playsinline style="width:100%;margin-top:6px;"]]
-            [[source src="data:{mime};base64,{b64_audio}" type="{mime}"]]
-        [[/audio]]
-        [[script]]
-        (function() {{
-            var a = document.getElementById("lategoal-voice");
-            if (a) {{
-                a.volume = 1.0;
-                var p = a.play();
-                if (p !== undefined) {{
-                    p.catch(function() {{
-                        console.log("Autoplay vom Browser blockiert – bitte einmal auf Play klicken.");
-                    }});
-                }}
-            }}
-        }})();
-        [[/script]]
-        """
+        f'[[audio id="lategoal-voice" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
+        f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
+        '[[script]](function(){var a=document.getElementById("lategoal-voice");if(a){a.volume=1.0;var p=a.play();if(p!==undefined){p.catch(function(){});}}})();[[/script]]'
     )
-html("""[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }
-.stApp { background-color: #0b0719; color: #fff; }
-[data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }
-[data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p { color: #ffffff !important; }
-.stButton > button, .stDownloadButton > button { background-color: #2a1b54 !important; color: #ffffff !important; border: 1px solid #7c4dff !important; }
-.card { background-color: #161032; border: 1px solid #4c2a85; border-radius: 12px; padding: 20px; margin-bottom: 15px; }
-.alarm-box { background-color: #0d3b26; border: 2px solid #00e676; border-radius: 10px; padding: 15px; text-align: center; color: #00e676; font-size: 20px; font-weight: bold; }
-.alarm-card { background: linear-gradient(145deg, #0d3b26, #112a38); border: 2px solid #00e676; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0, 230, 118, 0.15); }
-.alarm-card-top { display: flex; justify-content: space-between; font-size: 12px; color: #80cbc4; margin-bottom: 6px; font-weight: 600; }
-.alarm-card-match { font-size: 16px; font-weight: 800; color: #ffffff; margin-bottom: 6px; }
-.alarm-card-tip { background-color: rgba(0, 230, 118, 0.14); border: 1px solid rgba(0, 230, 118, 0.4); border-radius: 8px; padding: 6px 10px; color: #00e676; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
-.alarm-card-meta { font-size: 12px; color: #e0e0e0; display: flex; justify-content: space-between; }
-.bet-box { background-color: #2b2310; border: 2px solid #ffd54f; border-radius: 10px; padding: 15px; text-align: center; }
- div[data-baseweb="button-group"] {
-    background-color: #131b22 !important;
-    border: 1px solid #26323d !important;
-    border-radius: 20px !important;
-    padding: 3px !important;
-}
-div[data-baseweb="button-group"] button {
-    border-radius: 16px !important;
-    font-size: 12px !important;
-    font-weight: 600 !important;
-    padding: 4px 14px !important;
-}
-div[data-testid="stAppViewBlockContainer"],
-.stApp [data-stale="true"] {
-    opacity: 1 !important;
-    transition: none !important;
-}
-[[/style]]""")
 
-BASE_URL = (
-    ".".join(("https://site", "api", "espn", "com"))
-    + "/apis/site/v2/sports/soccer"
+
+html(
+    "[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }"
+    ".stApp { background-color: #0b0719; color: #fff; }"
+    '[data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }'
+    '[data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p { color: #ffffff !important; }'
+    ".stButton > button, .stDownloadButton > button { background-color: #2a1b54 !important; color: #ffffff !important; border: 1px solid #7c4dff !important; }"
+    ".card { background-color: #161032; border: 1px solid #4c2a85; border-radius: 12px; padding: 20px; margin-bottom: 15px; }"
+    ".alarm-box { background-color: #0d3b26; border: 2px solid #00e676; border-radius: 10px; padding: 15px; text-align: center; color: #00e676; font-size: 20px; font-weight: bold; }"
+    ".alarm-card { background: linear-gradient(145deg, #0d3b26, #112a38); border: 2px solid #00e676; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0, 230, 118, 0.15); }"
+    ".alarm-card-top { display: flex; justify-content: space-between; font-size: 12px; color: #80cbc4; margin-bottom: 6px; font-weight: 600; }"
+    ".alarm-card-match { font-size: 16px; font-weight: 800; color: #ffffff; margin-bottom: 6px; }"
+    ".alarm-card-tip { background-color: rgba(0, 230, 118, 0.14); border: 1px solid rgba(0, 230, 118, 0.4); border-radius: 8px; padding: 6px 10px; color: #00e676; font-weight: 700; font-size: 14px; margin-bottom: 6px; }"
+    ".alarm-card-meta { font-size: 12px; color: #e0e0e0; display: flex; justify-content: space-between; }"
+    ".bet-box { background-color: #2b2310; border: 2px solid #ffd54f; border-radius: 10px; padding: 15px; text-align: center; }"
+    'div[data-baseweb="button-group"] { background-color: #131b22 !important; border: 1px solid #26323d !important; border-radius: 20px !important; padding: 3px !important; }'
+    'div[data-baseweb="button-group"] button { border-radius: 16px !important; font-size: 12px !important; font-weight: 600 !important; padding: 4px 14px !important; }'
+    'div[data-testid="stAppViewBlockContainer"], .stApp [data-stale="true"] { opacity: 1 !important; transition: none !important; }[[/style]]'
 )
 
 
@@ -233,22 +186,14 @@ def get_live_odds(heim, gast, minute, tore_gesamt, state):
         tor_rate = 0.036 + (min(tore_gesamt, 4) * 0.002)
         prob = 1 - ((1 - tor_rate) ** rest_hz)
         quote = 1 / max(prob * 1.06, 0.25)
-        return (
-            max(1.25, min(round(quote, 2), 4.50)),
-            f"1. HZ Über {tore_gesamt + 0.5}",
-        )
+        return max(1.25, min(round(quote, 2), 4.50)), f"1. HZ Über {tore_gesamt + 0.5}"
 
     zusatz_min = 2 if tore_gesamt >= 4 else 0
     rest_min = max((95 + zusatz_min) - minute, 4)
-    tor_rate = (
-        0.032 + (0.008 if minute >= 70 else 0.0) + (min(tore_gesamt, 6) * 0.002)
-    )
+    tor_rate = 0.032 + (0.008 if minute >= 70 else 0.0) + (min(tore_gesamt, 6) * 0.002)
     prob = 1 - ((1 - tor_rate) ** rest_min)
     quote = 1 / max(prob * 1.06, 0.25)
-    return (
-        max(1.12, min(round(quote, 2), 4.50)),
-        f"Über {tore_gesamt + 0.5}",
-    )
+    return max(1.12, min(round(quote, 2), 4.50)), f"Über {tore_gesamt + 0.5}"
 
 
 def calc_trend(eid, d, state):
@@ -258,10 +203,11 @@ def calc_trend(eid, d, state):
     h[:] = [(t, val) for t, val in h if now - t <= 900]
     w = [val for t, val in h if now - t <= 300]
     return (d - w[0]) if len(w) >= 2 else 0
+
+
 @st.cache_resource
 def get_global_mom_history():
     return {}
-
 def render_momentum_chart(item):
     eid = str(item.get("id", ""))
     cur_min = max(1, min(95, int(item.get("min", 1) or 1)))
@@ -272,29 +218,17 @@ def render_momentum_chart(item):
     tot_d = int(item.get("druck", 0) or 0)
 
     if item.get("state") == "pre":
-        st.markdown(
-            f"""
-            <div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;">
-                <span>🏆 {item.get('ln', '')}</span>
-                <span style="color:#8b949e;font-weight:700;">{item.get('det', '')} • GEPLANT</span>
-              </div>
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:2px;">
-                <span style="color:#2998ff;">0 &nbsp; {h_name}</span>
-                <span style="color:#8b949e;font-size:12px;">Wartet auf Anpfiff</span>
-              </div>
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:10px;">
-                <span style="color:#ff4b4b;">0 &nbsp; {g_name}</span>
-                <span style="color:#8b949e;font-size:11px;">Torschüsse 0:0 • Ecken 0:0 • Ball 50%:50%</span>
-              </div>
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:4px;">
-                <span style="color:#2998ff;">0%</span>
-                <span style="color:#ff4b4b;">0%</span>
-              </div>
-              <div style="height:6px;background:#1b242c;border-radius:4px;"></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        html(
+            f'[[div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;"]]'
+            f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;"]]'
+            f'[[span]]🏆 {item.get("ln", "")}[[/span]][[span style="color:#8b949e;font-weight:700;"]]{item.get("det", "")} • GEPLANT[[/span]][[/div]]'
+            f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:2px;"]]'
+            f'[[span style="color:#2998ff;"]]0 &nbsp; {h_name}[[/span]][[span style="color:#8b949e;font-size:12px;"]]Wartet auf Anpfiff[[/span]][[/div]]'
+            f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:10px;"]]'
+            f'[[span style="color:#ff4b4b;"]]0 &nbsp; {g_name}[[/span]][[span style="color:#8b949e;font-size:11px;"]]Torschüsse 0:0 • Ecken 0:0 • Ball 50%:50%[[/span]][[/div]]'
+            f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:4px;"]]'
+            f'[[span style="color:#2998ff;"]]0%[[/span]][[span style="color:#ff4b4b;"]]0%[[/span]][[/div]]'
+            f'[[div style="height:6px;background:#1b242c;border-radius:4px;"]][[/div]][[/div]]'
         )
         return
 
@@ -321,19 +255,15 @@ def render_momentum_chart(item):
             clean_map[m_key]["goal"] = clean_map[m_key].get("goal", False) or pt.get("goal", False)
 
     end_m = max(cur_min, max(clean_map.keys()))
-    espn_goals = st.session_state.get("_goal_mins", {}).get(eid, [])
+    espn_goals = st.session_state.get("_goal_mins", {}).get(eid, ())
     seed_val = sum(ord(c) for c in eid)
     share_h = item.get("hb", 50) / 100.0
-
-    # 1 Punkt pro Minute + organischer Aufbau & Abbau über mehrere Minuten
     mins, y_h, y_g, goals_x, goals_y = [], [], [], [], []
-    cur_h = 0.0
-    cur_g = 0.0
+    cur_h, cur_g = 0.0, 0.0
 
     for m in range(0, end_m + 1):
         if m == 0:
-            vh, vg = 0, 0
-            is_goal = False
+            vh, vg, is_goal = 0, 0, False
         else:
             if m in clean_map:
                 pt = clean_map[m]
@@ -344,35 +274,28 @@ def render_momentum_chart(item):
                 cur_g = imp_g if is_goal and imp_g > imp_h else (cur_g * 0.45 + imp_g * 0.55)
             else:
                 is_goal = any(abs(m - gm) <= 1 for gm in espn_goals)
-                wave_h = ((seed_val + m * 29) % 100)
-                wave_g = ((seed_val + m * 43 + 17) % 100)
+                wave_h = (seed_val + m * 29) % 100
+                wave_g = (seed_val + m * 43 + 17) % 100
                 if is_goal:
-                    if th >= tg:
-                        imp_h, imp_g = 92.0, 6.0
-                    else:
-                        imp_g, imp_h = 92.0, 6.0
+                    imp_h, imp_g = (92.0, 6.0) if th >= tg else (6.0, 92.0)
                     cur_h, cur_g = imp_h, imp_g
                 else:
                     imp_h = (68.0 * (0.6 + share_h)) if wave_h > 78 else (8.0 + (wave_h % 14) * share_h)
                     imp_g = (68.0 * (1.6 - share_h)) if wave_g > 78 else (8.0 + (wave_g % 14) * (1.0 - share_h))
                     cur_h = cur_h * 0.58 + imp_h * 0.42
                     cur_g = cur_g * 0.58 + imp_g * 0.42
-
             vh = max(2, min(98, round(cur_h)))
             vg = max(2, min(98, round(cur_g)))
             if vh >= vg:
                 vg = max(2, int(vg * 0.40))
             else:
                 vh = max(2, int(vh * 0.40))
-
         mins.append(m)
         y_h.append(vh)
         y_g.append(vg)
-
         if is_goal:
             goals_x.append(m)
             goals_y.append(min(104, max(vh, vg) + 6))
-
     for gm in espn_goals:
         if not any(abs(gm - gx) <= 1 for gx in goals_x) and gm <= end_m:
             peak_y = max(y_h[gm], y_g[gm])
@@ -402,53 +325,29 @@ def render_momentum_chart(item):
 
     fig.add_vline(x=45, line_dash="dot", line_color="rgba(255,255,255,0.28)", line_width=1.2)
     fig.update_layout(
-        height=230,
-        margin=dict(l=8, r=8, t=26, b=24),
-        paper_bgcolor="#0e1419",
-        plot_bgcolor="#0e1419",
+        height=230, margin=dict(l=8, r=8, t=26, b=24),
+        paper_bgcolor="#0e1419", plot_bgcolor="#0e1419",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(color="#e6edf3", size=11)),
         xaxis=dict(
-            range=[0, max(90, end_m + 1)],
-            tickvals=[0, 15, 30, 45, 60, 75, 90],
+            range=[0, max(90, end_m + 1)], tickvals=[0, 15, 30, 45, 60, 75, 90],
             ticktext=["0'", "15'", "30'", "45'", "60'", "75'", "90'"],
-            tickfont=dict(color="#8b949e", size=11),
-            gridcolor="rgba(255,255,255,0.06)",
-            zeroline=False,
+            tickfont=dict(color="#8b949e", size=11), gridcolor="rgba(255,255,255,0.06)", zeroline=False,
         ),
-        yaxis=dict(
-            range=[0, 110],
-            showticklabels=False,
-            gridcolor="rgba(255,255,255,0.06)",
-            zeroline=False,
-        ),
+        yaxis=dict(range=[0, 110], showticklabels=False, gridcolor="rgba(255,255,255,0.06)", zeroline=False),
     )
 
-    st.markdown(
-        f"""
-        <div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;">
-            <span>🏆 {item.get('ln', '')}</span>
-            <span style="color:#ff4b4b;font-weight:700;">{item.get('det', '')} • {'LIVE' if item.get('state') == 'in' else 'INFO'}</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:2px;">
-            <span style="color:#2998ff;">{th} &nbsp; {h_name}</span>
-            <span style="color:#f0b90b;font-size:12px;">Ø {avg_d}% | Gesamtdruck {tot_d}%</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:10px;">
-            <span style="color:#ff4b4b;">{tg} &nbsp; {g_name}</span>
-            <span style="color:#8b949e;font-size:11px;">Torschüsse {item.get('hst',0)}:{item.get('gst',0)} • Ecken {item.get('hc',0)}:{item.get('gc',0)} • Ball {item.get('hb',50)}%:{item.get('gb',50)}%</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:4px;">
-            <span style="color:#2998ff;">{mh_now}%</span>
-            <span style="color:#ff4b4b;">{mg_now}%</span>
-          </div>
-          <div style="display:flex;gap:8px;height:6px;background:#1b242c;border-radius:4px;overflow:hidden;">
-            <div style="width:{mh_now}%;background:#2998ff;"></div>
-            <div style="width:{mg_now}%;background:#ff4b4b;margin-left:auto;"></div>
-          </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    html(
+        f'[[div style="background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:12px 14px;margin-top:6px;"]]'
+        f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b949e;margin-bottom:6px;"]]'
+        f'[[span]]🏆 {item.get("ln", "")}[[/span]][[span style="color:#ff4b4b;font-weight:700;"]]{item.get("det", "")} • {"LIVE" if item.get("state") == "in" else "INFO"}[[/span]][[/div]]'
+        f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:2px;"]]'
+        f'[[span style="color:#2998ff;"]]{th} &nbsp; {h_name}[[/span]][[span style="color:#f0b90b;font-size:12px;"]]Ø {avg_d}% | Gesamtdruck {tot_d}%[[/span]][[/div]]'
+        f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin-bottom:10px;"]]'
+        f'[[span style="color:#ff4b4b;"]]{tg} &nbsp; {g_name}[[/span]][[span style="color:#8b949e;font-size:11px;"]]Torschüsse {item.get("hst",0)}:{item.get("gst",0)} • Ecken {item.get("hc",0)}:{item.get("gc",0)} • Ball {item.get("hb",50)}%:{item.get("gb",50)}%[[/span]][[/div]]'
+        f'[[div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:4px;"]]'
+        f'[[span style="color:#2998ff;"]]{mh_now}%[[/span]][[span style="color:#ff4b4b;"]]{mg_now}%[[/span]][[/div]]'
+        f'[[div style="display:flex;gap:8px;height:6px;background:#1b242c;border-radius:4px;overflow:hidden;"]]'
+        f'[[div style="width:{mh_now}%;background:#2998ff;"]][[/div]][[div style="width:{mg_now}%;background:#ff4b4b;margin-left:auto;"]][[/div]][[/div]][[/div]]'
     )
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key=f"mom_chart_{eid}")
 def get_stats(code, eid):
@@ -460,9 +359,9 @@ def get_stats(code, eid):
             st.session_state.setdefault("_real_leagues", {})[str(eid)] = real_lg
 
         goal_mins = []
-        raw_events = list(data.get("scoringPlays") or data.get("keyEvents") or [])
+        raw_events = list(data.get("scoringPlays") or data.get("keyEvents") or ())
         for comp in data.get("header", {}).get("competitions", ()):
-            raw_events.extend(comp.get("details") or [])
+            raw_events.extend(comp.get("details") or ())
         for sp in raw_events:
             txt_type = str(sp.get("type", {}).get("text", "")).lower()
             if "goal" in txt_type or sp.get("scoringPlay"):
@@ -478,10 +377,7 @@ def get_stats(code, eid):
 
         teams = data.get("boxscore", {}).get("teams", ())
         return tuple(
-            {
-                i["name"]: i.get("displayValue", "0")
-                for i in teams[x].get("statistics", ())
-            }
+            {i["name"]: i.get("displayValue", "0") for i in teams[x].get("statistics", ())}
             for x in (0, 1)
         )
     except Exception:
@@ -491,33 +387,22 @@ def get_stats(code, eid):
 def analyze(ev):
     comp = next(iter(ev["competitions"]))
     comps_tuple = tuple(comp["competitors"])
-    ch, ca = next(iter(comps_tuple)), comps_tuple[-1]
-    ln = st.session_state.get("_real_leagues", {}).get(str(ev["id"])) or ev.get("_liga_label") or "International"
+    ch, ca = comps_tuple[0], comps_tuple[-1]
     lc = ev.get("league", {}).get("slug") or "all"
-    det, state = (
-        ev["status"]["type"]["shortDetail"],
-        ev["status"]["type"]["state"],
-
-        "name"
-    ) or "International", ev.get("league", {}).get("slug") or "all"
-    det, state = (
-        ev["status"]["type"]["shortDetail"],
-        ev["status"]["type"]["state"],
-    )
+    det, state = ev["status"]["type"]["shortDetail"], ev["status"]["type"]["state"]
     det_clean = str(det).replace("'", "").strip()
     if "+" in det_clean:
         minute = sum(int(p) for p in det_clean.split("+") if p.isdigit())
     else:
         clk = ev["status"].get("displayClock", "0'").replace("'", "").split(":")
-        raw_m = num(next(iter(clk)))
+        raw_m = num(clk[0])
         minute = 90 if state == "post" else (45 if det == "HT" else (91 if det == "ET" and raw_m == 0 else raw_m))
     heim, gast = ch["team"]["displayName"], ca["team"]["displayName"]
     th, tg = num(ch.get("score", 0)), num(ca.get("score", 0))
     sh, sa = get_stats(lc, ev["id"])
     ln = st.session_state.get("_real_leagues", {}).get(str(ev["id"])) or ev.get("_liga_label") or "International"
     sm = get_sportmonks_boost(heim, gast) if state == "in" else None
-    sm_h = sm["h"] if sm else {}
-    sm_a = sm["a"] if sm else {}
+    sm_h, sm_a = (sm["h"], sm["a"]) if sm else ({}, {})
 
     hb = sm_h.get("possession") or num(sh.get("possessionPct", 50))
     gb = sm_a.get("possession") or num(sa.get("possessionPct", 50))
@@ -529,99 +414,44 @@ def analyze(ev):
     gst = max(sm_a.get("shots_on_target", 0), num(sa.get("shotsOnTarget", 0)))
     ha = max(sm_h.get("attacks", 0), num(sh.get("totalAttacks", sh.get("attacks", 0))))
     ga = max(sm_a.get("attacks", 0), num(sa.get("totalAttacks", sa.get("attacks", 0))))
-    da_h = sm_h.get("dangerous_attacks", 0)
-    da_a = sm_a.get("dangerous_attacks", 0)
+    da_h, da_a = sm_h.get("dangerous_attacks", 0), sm_a.get("dangerous_attacks", 0)
     red_h = max(sm_h.get("red_cards", 0), num(sh.get("redCards", 0)))
     red_a = max(sm_a.get("red_cards", 0), num(sa.get("redCards", 0)))
 
-    faktor = (
-        1.25
-        if minute >= 75
-        else (1.15 if minute >= 65 else (1.1 if 35 <= minute <= 45 else 1.0))
-    )
+    faktor = 1.25 if minute >= 75 else (1.15 if minute >= 65 else (1.1 if 35 <= minute <= 45 else 1.0))
     has_da = (da_h + da_a) > 0
     if has_da:
-        basis = (
-            ((hst + gst) * 4.5)
-            + (max((hs + gs) - (hst + gst), 0) * 1.2)
-            + ((hc + gc) * 2.2)
-            + ((da_h + da_a) * 0.30)
-        )
+        basis = ((hst + gst) * 4.5) + (max((hs + gs) - (hst + gst), 0) * 1.2) + ((hc + gc) * 2.2) + ((da_h + da_a) * 0.30)
     else:
-        basis = (
-            ((hst + gst) * 5.0)
-            + (max((hs + gs) - (hst + gst), 0) * 1.4)
-            + ((hc + gc) * 2.5)
-        )
-    bonus = (
-        (6 if (hb >= 65 or gb >= 65) else 0)
-        + (5 if abs(th - tg) <= 1 and minute >= 65 else 0)
-        + (6 if (red_h + red_a) > 0 and minute >= 55 else 0)
-    )
+        basis = ((hst + gst) * 5.0) + (max((hs + gs) - (hst + gst), 0) * 1.4) + ((hc + gc) * 2.5)
+    bonus = (6 if (hb >= 65 or gb >= 65) else 0) + (5 if abs(th - tg) <= 1 and minute >= 65 else 0) + (6 if (red_h + red_a) > 0 and minute >= 55 else 0)
     base_druck = min(int(((basis / max(minute, 6)) * 55 * faktor) + bonus), 100)
 
     h_pwr = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (hb * 0.2) + (da_h * 0.35)
     g_pwr = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (gb * 0.2) + (da_a * 0.35)
-
     h_basis = (hst * 5.5) + (max(hs - hst, 0) * 1.5) + (hc * 2.5) + (da_h * 0.35 if has_da else 0.0)
     g_basis = (gst * 5.5) + (max(gs - gst, 0) * 1.5) + (gc * 2.5) + (da_a * 0.35 if has_da else 0.0)
-    h_bonus = (8 if hb >= 65 else 0) + (6 if red_a > red_h else 0)
-    g_bonus = (8 if gb >= 65 else 0) + (6 if red_h > red_a else 0)
-    druck_heim = min(int(((h_basis / max(minute, 6)) * 55 * faktor) + h_bonus), 100)
-    druck_gast = min(int(((g_basis / max(minute, 6)) * 55 * faktor) + g_bonus), 100)
+    druck_heim = min(int(((h_basis / max(minute, 6)) * 55 * faktor) + (8 if hb >= 65 else 0) + (6 if red_a > red_h else 0)), 100)
+    druck_gast = min(int(((g_basis / max(minute, 6)) * 55 * faktor) + (8 if gb >= 65 else 0) + (6 if red_h > red_a else 0)), 100)
 
     h_dom = int((h_pwr / max(h_pwr + g_pwr, 1)) * 100)
-    dom_team = (
-        f"🔥 {heim} ({h_dom}%)"
-        if h_dom >= 60
-        else (
-            f"🔥 {gast} ({100-h_dom}%)"
-            if h_dom <= 40
-            else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)"
-        )
-    )
+    dom_team = f"🔥 {heim} ({h_dom}%)" if h_dom >= 60 else (f"🔥 {gast} ({100-h_dom}%)" if h_dom <= 40 else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)")
     if has_da:
         dom_team += f" • ⚡DA {da_h}:{da_a}"
     if red_h > 0 or red_a > 0:
         dom_team += f" • 🟥 {red_h}:{red_a}"
 
     return {
-        "id": ev["id"],
-        "ln": ln,
-        "state": state,
-        "det": det,
-        "min": minute,
-        "heim": heim,
-        "gast": gast,
-        "th": th,
-        "tg": tg,
-        "hb": hb,
-        "gb": gb,
-        "hs": hs,
-        "gs": gs,
-        "hc": hc,
-        "gc": gc,
-        "hst": hst,
-        "gst": gst,
-        "ha": ha,
-        "ga": ga,
-        "druck": base_druck,
-        "druck_heim": druck_heim,
-        "druck_gast": druck_gast,
-        "basis": basis,
-        "faktor": faktor,
-        "bonus": bonus,
-        "dom_team": dom_team,
+        "id": ev["id"], "ln": ln, "state": state, "det": det, "min": minute, "heim": heim, "gast": gast,
+        "th": th, "tg": tg, "hb": hb, "gb": gb, "hs": hs, "gs": gs, "hc": hc, "gc": gc, "hst": hst, "gst": gst,
+        "ha": ha, "ga": ga, "druck": base_druck, "druck_heim": druck_heim, "druck_gast": druck_gast,
+        "basis": basis, "faktor": faktor, "bonus": bonus, "dom_team": dom_team,
     }
 def load_espn():
-    evs = []
-    seen = set()
     date_str = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y%m%d")
     raw_lg = get_dynamic_leagues()
     leagues_to_scan = []
-    if isinstance(raw_lg, tuple) and raw_lg and isinstance(raw_lg[0], dict):
-        leagues_to_scan = list(raw_lg[0].items())
-    elif isinstance(raw_lg, dict):
+    if isinstance(raw_lg, dict):
         leagues_to_scan = list(raw_lg.items())
     elif isinstance(raw_lg, (list, tuple)):
         for x in raw_lg:
@@ -631,25 +461,18 @@ def load_espn():
                 leagues_to_scan.append((x[0], x[1]))
     if not leagues_to_scan:
         leagues_to_scan = [
-            ("ger.1", "🇩🇪 Bundesliga"),
-            ("ger.2", "🇩🇪 2. Bundesliga"),
-            ("ger.dfb_pokal", "🇩🇪 DFB-Pokal"),
-            ("eng.1", "🇬🇧 Premier League"),
-            ("esp.1", "🇪🇸 La Liga"),
-            ("ita.1", "🇮🇹 Serie A"),
-            ("fra.1", "🇫🇷 Ligue 1"),
-            ("uefa.champions", "🇪🇺 Champions League"),
-            ("uefa.europa", "🇪🇺 Europa League"),
-            ("esp.copa_del_rey", "🇪🇸 Copa del Rey"),
+            ("ger.1", "🇩🇪 Bundesliga"), ("ger.2", "🇩🇪 2. Bundesliga"), ("ger.dfb_pokal", "🇩🇪 DFB-Pokal"),
+            ("eng.1", "🇬🇧 Premier League"), ("esp.1", "🇪🇸 La Liga"), ("ita.1", "🇮🇹 Serie A"),
+            ("fra.1", "🇫🇷 Ligue 1"), ("uefa.champions", "🇪🇺 Champions League"),
+            ("uefa.europa", "🇪🇺 Europa League"), ("esp.copa_del_rey", "🇪🇸 Copa del Rey"),
         ]
     if not any(c == "all" for c, _ in leagues_to_scan):
         leagues_to_scan.append(("all", "🌍 Weltweit / Pokale"))
+
     def fetch_league(item):
         code, label = item[0], item[1]
         try:
-            r = requests.get(
-                f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=8
-            ).json()
+            r = requests.get(f"{BASE_URL}/{code}/scoreboard?dates={date_str}", timeout=8).json()
             evs = r.get("events", ())
             for ev in evs:
                 real_lg = (
@@ -657,10 +480,7 @@ def load_espn():
                     or ev.get("league", {}).get("shortName")
                     or ev.get("season", {}).get("slug", "").replace("-", " ").title()
                 )
-                if real_lg and real_lg.strip().lower() not in ("all", "international", "weltweit / pokale", "soccer"):
-                    ev["_liga_label"] = real_lg.strip()
-                else:
-                    ev["_liga_label"] = label
+                ev["_liga_label"] = real_lg.strip() if (real_lg and real_lg.strip().lower() not in ("all", "international", "weltweit / pokale", "soccer")) else label
             return evs
         except Exception:
             return ()
@@ -682,35 +502,19 @@ def load_espn():
 
     analyzed = fetch_all_analyzed(tuple(leagues_to_scan), date_str)
     order = {"in": 0, "pre": 1, "post": 2}
-
     now_ts = time.time()
     for g in analyzed:
         if g["state"] == "in":
             sh_list = STAT_HISTORY.setdefault(g["id"], [])
-            sh_list.append(
-                (
-                    now_ts,
-                    g["min"],
-                    g["basis"],
-                    g["hst"] + g["gst"],
-                    g["hs"] + g["gs"],
-                    g["hc"] + g["gc"],
-                )
-            )
-            sh_list[:] = [x for x in sh_list if now_ts - x[0] <= 1200]
-            old_s = [x for x in sh_list if 360 <= now_ts - x[0] <= 780]
+            sh_list.append((now_ts, g["min"], g["basis"], g["hst"] + g["gst"], g["hs"] + g["gs"], g["hc"] + g["gc"]))
+            sh_list[:] = [x for x in sh_list if now_ts - x <= 1200]
+            old_s = [x for x in sh_list if 360 <= now_ts - x <= 780]
             if old_s:
                 _, old_min, old_basis, _, _, _ = old_s[-1]
-                dt_min = max(g["min"] - old_min, 3)
-                d_basis = max(g["basis"] - old_basis, 0)
-                mom_druck = min(
-                    int(((d_basis / dt_min) * 55 * g["faktor"]) + g["bonus"]), 100
-                )
+                mom_druck = min(int(((max(g["basis"] - old_basis, 0) / max(g["min"] - old_min, 3)) * 55 * g["faktor"]) + g["bonus"]), 100)
                 g["druck"] = max(g["druck"], mom_druck)
         g["trend"] = calc_trend(g["id"], g["druck"], g["state"])
-        g["quote"], g["markt"] = get_live_odds(
-            g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"]
-        )
+        g["quote"], g["markt"] = get_live_odds(g["heim"], g["gast"], g["min"], g["th"] + g["tg"], g["state"])
         if g["state"] == "in":
             pts = get_global_mom_history().setdefault(str(g["id"]), [])
             sc_now = f"{g['th']}:{g['tg']}"
@@ -731,42 +535,24 @@ def load_espn():
             else:
                 mh = min(85, max(4, int(g.get("druck_heim", 10) * 0.8)))
                 mg = min(85, max(4, int(g.get("druck_gast", 10) * 0.8)))
-            entry = {
-                "min": g["min"], "th": g["th"], "tg": g["tg"],
-                "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0),
-                "mh": mh, "mg": mg, "act_h": act_h, "act_g": act_g, "score": sc_now, "goal": goal_now,
-            }
+            entry = {"min": g["min"], "th": g["th"], "tg": g["tg"], "dh": g.get("druck_heim", 0), "dg": g.get("druck_gast", 0), "mh": mh, "mg": mg, "act_h": act_h, "act_g": act_g, "score": sc_now, "goal": goal_now}
             if not pts:
                 pts.append(entry)
             elif pts[-1]["min"] == g["min"]:
                 entry["goal"] = pts[-1].get("goal", False) or goal_now
-                if goal_h:
-                    entry["mh"], entry["mg"] = 96, 2
-                elif goal_g:
-                    entry["mh"], entry["mg"] = 2, 96
-                else:
-                    entry["mh"] = max(pts[-1].get("mh", mh), mh)
-                    entry["mg"] = max(pts[-1].get("mg", mg), mg)
+                entry["mh"], entry["mg"] = (96, 2) if goal_h else ((2, 96) if goal_g else (max(pts[-1].get("mh", mh), mh), max(pts[-1].get("mg", mg), mg)))
                 pts[-1] = entry
             elif g["min"] > pts[-1]["min"]:
                 pts.append(entry)
-
-    return sorted(
-        analyzed,
-        key=lambda x: (order.get(x["state"], 3), -x["druck"], x["ln"]),
-    )
-
-
+    return sorted(analyzed, key=lambda x: (order.get(x["state"], 3), -x["druck"], x["ln"]))
 def get_auto_profil():
     wd = datetime.now(ZoneInfo("Europe/Berlin")).weekday()
-    return (
-        "🔥 Wochenende (Mehr Spiele & Tore)"
-        if wd >= 4
-        else "⚡ Standard (Wochentags)"
-    )
+    return "🔥 Wochenende (Mehr Spiele & Tore)" if wd >= 4 else "⚡ Standard (Wochentags)"
 
 
 def get_preset_values(p_name):
+    if p_name == "🎯 Profi-Filter (Sonntags-Sieger)":
+        return 82, 1.65, 2.25, 31, 38, 78, 84, True
     if p_name == "🤖 Automatik (Wochentag / Wochenende)":
         p_name = get_auto_profil()
     if p_name == "🛡️ Konservativ (Hohe Trefferquote)":
@@ -778,12 +564,12 @@ def get_preset_values(p_name):
 
 st.title("⚽ LateGoal Radar 2.1")
 st.caption(
-    "Automatische Live-Analyse & Tor-Alarm für 1. Halbzeit (25–38') und Schlussphase (65–82') • Daten: ESPN Live"
+    "Automatische Live-Analyse & Tor-Alarm für 1. Halbzeit (31–38') und Schlussphase (78–84') • 24/7 Worker aktiv"
 )
 if "audio_aktiv" not in st.session_state:
     st.session_state["audio_aktiv"] = False
 
-c_aud1, c_aud2 = st.columns([1.4, 2.6])
+c_aud1, c_aud2 = st.columns((1.2, 2.8))
 with c_aud1:
     if not st.session_state["audio_aktiv"]:
         if st.button("🔇 Audio-Überwachung aktivieren", type="primary", use_container_width=True):
@@ -801,93 +587,54 @@ with c_aud2:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 st.info(get_api_status_line())
 
-
-
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=False):
     cfg = st.session_state["saved_cfg"]
     b1, b2 = st.columns(2)
     with b1:
         bankroll = st.number_input(
             "Startkapital / Bankroll (€)",
-            min_value=10.0,
-            max_value=50000.0,
-            value=float(st.session_state["saved_bankroll"]),
-            step=10.0,
+            min_value=10.0, max_value=50000.0,
+            value=float(st.session_state["saved_bankroll"]), step=10.0,
         )
-        risiko_pct = st.slider(
-            "Einsatz pro Wette (%)", 1.0, 10.0, float(cfg.get("risiko_pct", 5.0)), 0.5
-        )
+        risiko_pct = st.slider("Einsatz pro Wette (%)", 1.0, 10.0, float(cfg.get("risiko_pct", 5.0)), 0.5)
     with b2:
         profile_opts = (
+            "🎯 Profi-Filter (Sonntags-Sieger)",
             "🤖 Automatik (Wochentag / Wochenende)",
             "⚡ Standard (Wochentags)",
             "🔥 Wochenende (Mehr Spiele & Tore)",
             "🛡️ Konservativ (Hohe Trefferquote)",
             "🎛️ Eigene Werte",
         )
-        saved_prof = cfg.get("profil", "⚡ Standard")
-        prof_idx = profile_opts.index(saved_prof) if saved_prof in profile_opts else 1
+        saved_prof = cfg.get("profil", "🎯 Profi-Filter (Sonntags-Sieger)")
+        prof_idx = profile_opts.index(saved_prof) if saved_prof in profile_opts else 0
         profil = st.selectbox("Strategie-Profil", profile_opts, index=prof_idx)
 
     if profil != "🎛️ Eigene Werte":
-        (
-            min_druck,
-            min_quote,
-            max_quote,
-            start_hz1,
-            stop_hz1,
-            start_hz2,
-            stop_hz2,
-            nur_knapp,
-        ) = get_preset_values(profil)
+        min_druck, min_quote, max_quote, start_hz1, stop_hz1, start_hz2, stop_hz2, nur_knapp = get_preset_values(profil)
         if profil == "🤖 Automatik (Wochentag / Wochenende)":
             st.info(f"📅 Heute aktiv: **{get_auto_profil()}**")
         min_dom_diff = int(cfg.get("min_dom_diff", 15))
     else:
         c1, c2, c3 = st.columns(3)
         with c1:
-            min_druck = st.slider(
-                "Mindest-Druck für Alarm", 50, 95, int(cfg.get("min_druck", 70))
-            )
-            min_dom_diff = st.slider(
-                "Min. Druck-Unterschied H/G (0 = aus)", 0, 50, 15, step=5
-            )
-            min_quote = st.slider(
-                "Mindestquote", 1.20, 2.50, float(cfg.get("min_quote", 1.60)), 0.05
-            )
+            min_druck = st.slider("Mindest-Druck für Alarm", 50, 95, int(cfg.get("min_druck", 82)))
+            min_dom_diff = st.slider("Min. Druck-Unterschied H/G (0 = aus)", 0, 50, 15, step=5)
+            min_quote = st.slider("Mindestquote", 1.20, 2.50, float(cfg.get("min_quote", 1.65)), 0.05)
         with c2:
-            start_hz1 = st.slider(
-                "1. HZ Alarm ab Minute", 15, 35, int(cfg.get("start_hz1", 25))
-            )
-            stop_hz1 = st.slider(
-                "1. HZ Alarm bis Minute", 35, 44, int(cfg.get("stop_hz1", 38))
-            )
-            max_quote = st.slider(
-                "Maximalquote", 1.60, 4.00, float(cfg.get("max_quote", 2.15)), 0.05
-            )
+            start_hz1 = st.slider("1. HZ Alarm ab Minute", 15, 35, int(cfg.get("start_hz1", 31)))
+            stop_hz1 = st.slider("1. HZ Alarm bis Minute", 35, 44, int(cfg.get("stop_hz1", 38)))
+            max_quote = st.slider("Maximalquote", 1.60, 4.00, float(cfg.get("max_quote", 2.25)), 0.05)
         with c3:
-            start_hz2 = st.slider(
-                "2. HZ Alarm ab Minute", 55, 78, int(cfg.get("start_hz2", 65))
-            )
-            stop_hz2 = st.slider(
-                "2. HZ Alarm bis Minute", 75, 88, int(cfg.get("stop_hz2", 82))
-            )
-            nur_knapp = st.checkbox(
-                "Nur knappe Spiele (max. 1 Tor Unterschied)",
-                value=bool(cfg.get("nur_knapp", True))
-            )
+            start_hz2 = st.slider("2. HZ Alarm ab Minute", 55, 82, int(cfg.get("start_hz2", 78)))
+            stop_hz2 = st.slider("2. HZ Alarm bis Minute", 75, 88, int(cfg.get("stop_hz2", 84)))
+            nur_knapp = st.checkbox("Nur knappe Spiele (max. 1 Tor Unterschied)", value=bool(cfg.get("nur_knapp", True)))
 
     new_cfg = {
-        "profil": profil,
-        "min_druck": min_druck,
-        "min_quote": min_quote,
-        "max_quote": max_quote,
-        "start_hz1": start_hz1,
-        "stop_hz1": stop_hz1,
-        "start_hz2": start_hz2,
-        "stop_hz2": stop_hz2,
-        "nur_knapp": nur_knapp,
-        "risiko_pct": risiko_pct,
+        "profil": profil, "min_druck": min_druck, "min_dom_diff": min_dom_diff,
+        "min_quote": min_quote, "max_quote": max_quote,
+        "start_hz1": start_hz1, "stop_hz1": stop_hz1, "start_hz2": start_hz2, "stop_hz2": stop_hz2,
+        "nur_knapp": nur_knapp, "risiko_pct": risiko_pct,
     }
     if float(bankroll) != float(st.session_state["saved_bankroll"]):
         st.session_state["saved_bankroll"] = float(bankroll)
@@ -895,7 +642,7 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen", expanded=Fals
     if new_cfg != st.session_state["saved_cfg"]:
         st.session_state["saved_cfg"] = new_cfg
         save_settings(new_cfg)
-games = _g_list if "_g_list" in locals() and _g_list else load_espn()
+games = load_espn()
 if not games:
     st.warning("Aktuell sind keine Spiele geladen. Bitte Seite neu laden.")
     st.stop()
@@ -914,37 +661,28 @@ for g in games:
         continue
     hz_tag = "hz1" if g["min"] <= 45 else "hz2"
     spiel_name = f"{g['heim']} vs. {g['gast']}"
+    nm_low = f"{spiel_name} {g.get('ln', '')}".lower()
+    if any(k in nm_low for k in BLOCKED_LEAGUE_KEYWORDS):
+        continue
     if f"{g['id']}_{hz_tag}" in bereits_alarmiert_hz or f"{spiel_name}_{hz_tag}" in bereits_alarmiert_hz:
         continue
-    if (g["th"] + g["tg"]) >= 4:
+    tore_ges = g["th"] + g["tg"]
+    if hz_tag == "hz1":
+        stand_ok = tore_ges == 0
+        im_fenster = start_hz1 <= g["min"] <= stop_hz1
+    else:
+        stand_ok = (1 <= tore_ges <= 3) and (abs(g["th"] - g["tg"]) == 1)
+        im_fenster = start_hz2 <= g["min"] <= stop_hz2
+    if not (stand_ok and im_fenster):
         continue
-    if any(u in spiel_name for u in ("U17", "U18", "U19", "U20", "U21", "U23")):
-        continue
-    im_fenster = (start_hz1 <= g["min"] <= stop_hz1) or (
-        start_hz2 <= g["min"] <= stop_hz2
-    )
-    knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
     quote_ok = min_quote <= g["quote"] <= max_quote
-    ball_dom = abs(g.get("hb", 50) - g.get("gb", 50)) >= 30
-    dom_ok = (abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= min_dom_diff) or (
-        g["min"] >= 65 and (g["th"] + g["tg"]) == 0 and ball_dom
-    )
+    dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= min_dom_diff
     trend_ok = g["trend"] >= -5
-    if (
-        im_fenster
-        and knapp_ok
-        and quote_ok
-        and dom_ok
-        and g["druck"] >= min_druck
-        and trend_ok
-    ):
+    if quote_ok and dom_ok and g["druck"] >= max(min_druck, 82) and trend_ok:
         aktive_alarme.append(g)
+
 if "bereits_gesprochen_ids" not in st.session_state:
-    st.session_state["bereits_gesprochen_ids"] = {
-        f"{r.get('Spiel', '')}_{'hz1' if '1. HZ' in str(r.get('Tipp', '')) else 'hz2'}"
-        for r in st.session_state["alarm_log"]
-        if str(r.get("Ergebnis", "")).startswith("⏳")
-    }
+    st.session_state["bereits_gesprochen_ids"] = set()
 
 worker_ansagen = []
 for r in st.session_state["alarm_log"]:
@@ -964,29 +702,29 @@ if worker_ansagen:
         if len(worker_ansagen) > 1
         else f"Achtung Tor-Alarm! {worker_ansagen[0]}"
     )
+    st.session_state["last_spoken_txt"] = txt_w
     play_alarm(txt_w)
+
 g_map = {str(x["id"]): x for x in games}
 for entry in st.session_state["alarm_log"]:
     if not str(entry.get("Ergebnis", "")).startswith("⏳"):
         continue
-    eid_str = str(entry.get("eid", ""))
+    eid_str = str(entry.get("eid") or entry.get("_eid") or "")
     ziel = entry.get("ziel_tore")
+    if ziel is None and entry.get("_tore") is not None:
+        ziel = int(entry.get("_tore", 0)) + 1
     g_cur = g_map.get(eid_str)
     if not g_cur and eid_str.isdigit():
         try:
-            r_sum = requests.get(
-                f"https://espn.com{eid_str}",
-                timeout=4,
-            ).json()
-            comp_s = r_sum.get("header", {}).get("competitions", [{}])[0]
+            r_sum = requests.get(f"{BASE_URL}/all/summary?event={eid_str}", timeout=4).json()
+            comp_s = (r_sum.get("header", {}).get("competitions") or [{}])[0]
             st_s = comp_s.get("status", {}).get("type", {})
-            c_list = comp_s.get("competitors", [])
+            c_list = comp_s.get("competitors") or []
             h_obj = next((c for c in c_list if c.get("homeAway") == "home"), {})
             g_obj = next((c for c in c_list if c.get("homeAway") == "away"), {})
             parts_sp = str(entry.get("Spiel", "Heim vs. Gast")).split(" vs. ")
             g_cur = {
-                "id": eid_str,
-                "ln": entry.get("Liga", ""),
+                "id": eid_str, "ln": entry.get("Liga", ""),
                 "heim": parts_sp[0] if len(parts_sp) >= 1 else "Heim",
                 "gast": parts_sp[1] if len(parts_sp) >= 2 else "Gast",
                 "th": int(h_obj.get("score", 0) or 0),
@@ -1003,15 +741,7 @@ for entry in st.session_state["alarm_log"]:
     is_hz1 = str(entry.get("Tipp", "")).startswith("1. HZ")
     if ziel is not None and cur_goals >= int(ziel):
         entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
-        send_telegram(
-            f"🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩\n"
-            f"✅ <b>TREFFER — TOR GEFALLEN!</b>\n"
-            f"🏆 {g_cur['ln']} • <b>{g_cur['min']}. Min.</b>\n"
-            f"⚽ <b>{g_cur['heim']} {g_cur['th']} : {g_cur['tg']} {g_cur['gast']}</b>\n"
-            f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
-            f"🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩"
-        )
-        hit_key = f"hit_{entry.get('key', eid_str)}"
+        hit_key = f"hit_{entry.get('key') or entry.get('_key') or eid_str}"
         if hit_key not in st.session_state["goal_spoken"]:
             st.session_state["goal_spoken"].add(hit_key)
             play_alarm(
@@ -1019,44 +749,13 @@ for entry in st.session_state["alarm_log"]:
             )
     elif is_hz1 and (g_cur["det"] == "HT" or g_cur["min"] >= 46 or g_cur["state"] == "post"):
         entry["Ergebnis"] = f"❌ Daneben (HZ {g_cur['th']}:{g_cur['tg']})"
-        send_telegram(
-            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥\n"
-            f"❌ <b>VERLOREN — KEIN TOR (1. HZ)</b>\n"
-            f"🏆 {g_cur['ln']} • Halbzeit\n"
-            f"⚽ <b>{g_cur['heim']} {g_cur['th']} : {g_cur['tg']} {g_cur['gast']}</b>\n"
-            f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
-            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥"
-        )
     elif not is_hz1 and g_cur["state"] == "post":
         entry["Ergebnis"] = f"❌ Daneben ({g_cur['th']}:{g_cur['tg']})"
-        send_telegram(
-            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥\n"
-            f"❌ <b>VERLOREN — KEIN TOR (ABPFIFF)</b>\n"
-            f"🏆 {g_cur['ln']} • Endstand\n"
-            f"⚽ <b>{g_cur['heim']} {g_cur['th']} : {g_cur['tg']} {g_cur['gast']}</b>\n"
-            f"<code>Tipp: {entry.get('Tipp', '')} | Quote: {entry.get('Quote', '')}</code>\n"
-            f"🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥"
-        )
-if "saved_to_gh" not in st.session_state:
-    st.session_state["saved_to_gh"] = set()
 
-neu_fuer_gh = [
-    e for e in st.session_state["alarm_log"]
-    if not str(e.get("Ergebnis", "")).startswith("⏳")
-    and e.get("key") not in st.session_state["saved_to_gh"]
-]
-
-# Aktualisierte Alarm-Ergebnisse zentral im GitHub-Archiv speichern
 sync_completed_alarms(st.session_state["alarm_log"])
-       
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
-    alarm_key = f"{top_a['id']}_{top_a['th']}_{top_a['tg']}_{top_a['markt']}"
-    last_min = st.session_state["spoken_keys"].get(alarm_key, -99)
-    should_speak = (top_a["min"] - last_min) >= 5
-    if should_speak:
-        st.session_state["spoken_keys"][alarm_key] = top_a["min"]
     jetzt_de = datetime.now(ZoneInfo("Europe/Berlin"))
     for g in aktive_alarme:
         g_key = f"{g['id']}_{g['th']}_{g['tg']}_{g['markt']}"
@@ -1064,38 +763,18 @@ if aktive_alarme:
             st.session_state["alarm_log"].insert(
                 0,
                 {
-                    "key": g_key,
-                    "eid": g["id"],
-                    "heim": g["heim"],
-                    "gast": g["gast"],
+                    "key": g_key, "eid": g["id"], "heim": g["heim"], "gast": g["gast"],
                     "ziel_tore": g["th"] + g["tg"] + 1,
-                    "Datum": jetzt_de.strftime("%Y-%m-%d"),
-                    "Uhrzeit": jetzt_de.strftime("%H:%M"),
-                    "Profil": profil,
-                    "Liga": g["ln"],
-                    "Spiel": f"{g['heim']} vs. {g['gast']}",
-                    "Stand": f"{g['th']}:{g['tg']}",
-                    "Min.": f"{g['min']}'",
+                    "Datum": jetzt_de.strftime("%Y-%m-%d"), "Uhrzeit": jetzt_de.strftime("%H:%M"),
+                    "Profil": profil, "Liga": g["ln"], "Spiel": f"{g['heim']} vs. {g['gast']}",
+                    "Stand": f"{g['th']}:{g['tg']}", "Min.": f"{g['min']}'",
                     "Druck": f"{g['druck']}/100",
                     "Druck H/G": f"{g.get('druck_heim', 0)} : {g.get('druck_gast', 0)}",
-                    "Trend": f"{g['trend']:+}%",
-                    "Dominanz": g.get("dom_team", ""),
-                    "Tipp": g["markt"],
-                    "Quote": f"{g['quote']:.2f}",
-                    "Ergebnis": "⏳ Läuft...",
+                    "Trend": f"{g['trend']:+}%", "Dominanz": g.get("dom_team", ""),
+                    "Tipp": g["markt"], "Quote": f"{g['quote']:.2f}", "Ergebnis": "⏳ Läuft...",
                 },
             )
-            val_tg = check_alarm_value(g)
-            send_telegram(
-            f"🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n"
-            f"🚨 <b>LATEGOAL LIVE-ALARM</b>\n"
-            f"🏆 {g['ln']} • <b>{g['min']}. Min.</b>\n"
-            f"⚽ <b>{g['heim']} {g['th']} : {g['tg']} {g['gast']}</b>\n\n"
-            f"🔥 Druck: <b>{g['druck']}/100</b> <i>(🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)})</i>\n"
-            f"📈 Trend: <b>{g['trend']:+}%</b> • 🎯 {g.get('dom_team', '')}\n"
-            f"<code>Tipp: {g['markt']} Tore | Quote: {g['quote']:.2f}</code>\n"
-            f"🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨"
-        )
+            check_alarm_value(g)
     col_al, col_bet = st.columns((3.0, 1))
     with col_al:
         html(
@@ -1129,52 +808,36 @@ if aktive_alarme:
             if len(neue_ansagen) > 1
             else f"Achtung Tor-Alarm! {neue_ansagen[0]}"
         )
+        st.session_state["last_spoken_txt"] = gesamt_txt
         play_alarm(gesamt_txt)
     if st.button("🔊 Alarm-Ansage nochmal anhören"):
         play_alarm(ansage_txt)
 else:
-    worker_ansagen = []
-    for r_w in st.session_state["alarm_log"][-5:]:
-        if str(r_w.get("Ergebnis", "")).startswith("⏳"):
-            w_key = f"w_spoken_{r_w.get('Spiel', '')}_{r_w.get('Tipp', '')}"
-            if w_key not in st.session_state["spoken_keys"]:
-                st.session_state["spoken_keys"][w_key] = True
-                sp_parts = str(r_w.get("Spiel", "")).split(" vs. ")
-                h_w = sp_parts[0] if len(sp_parts) >= 1 else r_w.get("Spiel", "")
-                g_w = sp_parts[1] if len(sp_parts) >= 2 else ""
-                q_w = quote_sprachlich(float(r_w.get("Quote", 1.70) or 1.70))
-                worker_ansagen.append(f"{h_w} gegen {g_w}. {r_w.get('Tipp', '')} Tore. Quote {q_w}.")
-    if worker_ansagen:
-        st.session_state["last_spoken_txt"] = "Achtung Tor-Alarm! " + " ... ".join(worker_ansagen)
-        play_alarm(st.session_state["last_spoken_txt"])
-
-    c_inf1, c_inf2 = st.columns([4, 1])
+    c_inf1, c_inf2 = st.columns((4, 1))
     live_cnt = sum(1 for x in games if x["state"] == "in")
     c_inf1.info(
         f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
     )
-
+    if c_inf2.button("🔊 Ansage testen", use_container_width=True):
+        play_alarm(st.session_state.get("last_spoken_txt", "Sprachausgabe für LateGoal Radar ist aktiv!"))
 with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
     top_rows = []
     for x in islice((g for g in games if g["state"] == "in"), 5):
         top_rows.append(
             {
-                "Liga": x["ln"],
-                "Spiel": f"{x['heim']} vs. {x['gast']}",
-                "Stand": f"{x['th']}:{x['tg']}",
-                "Min.": f"{x['min']}'",
+                "Liga": x["ln"], "Spiel": f"{x['heim']} vs. {x['gast']}",
+                "Stand": f"{x['th']}:{x['tg']}", "Min.": f"{x['min']}'",
                 "Druck": f"{x['druck']}/100",
                 "Druck H/G": f"🏠 {x.get('druck_heim', 0)} | ✈️ {x.get('druck_gast', 0)}",
-                "Trend": f"{x['trend']:+}%",
-                "Dominanz": x.get("dom_team", ""),
-                "Tipp": x["markt"],
-                "Quote": f"{x['quote']:.2f}",
+                "Trend": f"{x['trend']:+}%", "Dominanz": x.get("dom_team", ""),
+                "Tipp": x["markt"], "Quote": f"{x['quote']:.2f}",
             }
         )
     if top_rows:
         st.dataframe(top_rows, use_container_width=True, hide_index=True)
     else:
         st.caption("Aktuell keine Live-Spiele im Gange.")
+
 st.markdown("---")
 opts = [
     f"{'🔴 LIVE' if g['state']=='in' else ('✅ BEENDET' if g['state']=='post' else '⏳ GEPLANT')} | {g['ln']} | {g['heim']} {g['th']}:{g['tg']} {g['gast']} ({g['det']}) | Druck: {g['druck']}"
@@ -1209,7 +872,6 @@ for idx_c, cg in enumerate(top_chart_games):
         )
 
         if ansicht == "Statistik":
-            st.markdown("<div style='background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:14px;margin-top:4px;'>", unsafe_allow_html=True)
             for lbl, vh, va in (
                 ("Ballbesitz %", cg.get("hb", 50), cg.get("gb", 50)),
                 ("Schüsse gesamt", cg.get("hs", 0), cg.get("gs", 0)),
@@ -1217,36 +879,29 @@ for idx_c, cg in enumerate(top_chart_games):
                 ("Eckbälle", cg.get("hc", 0), cg.get("gc", 0)),
                 ("Angriffe", cg.get("ha", 0), cg.get("ga", 0)),
             ):
-                tot = max(vh + va, 1)
                 ca_col, cb_col, cc_col = st.columns((0.8, 4.4, 0.8))
-                ca_col.markdown(f"<div style='text-align:right;font-weight:800;font-size:14px;color:#2998ff;padding-top:3px;'>{vh}</div>", unsafe_allow_html=True)
-                cb_col.markdown(
-                    f"<div style='text-align:center;font-size:12px;font-weight:600;color:#8b949e;margin-bottom:3px;'>{lbl}</div><div style='background:#1b242c;border-radius:6px;height:8px;overflow:hidden;'><div style='background:#2998ff;width:{int(vh/tot*100)}%;height:100%;'></div></div>",
-                    unsafe_allow_html=True,
-                )
-                cc_col.markdown(f"<div style='font-weight:800;font-size:14px;color:#ff4b4b;padding-top:3px;'>{va}</div>", unsafe_allow_html=True)
-            st.markdown("</div>", unsafe_allow_html=True)
+                ca_col.markdown(f"**{vh}**")
+                cb_col.markdown(f"<div style='text-align:center;color:#9ea7b3;font-size:13px;'>{lbl}</div>", unsafe_allow_html=True)
+                cc_col.markdown(f"**{va}**")
 
         elif ansicht == "Ticker":
-            st.markdown("<div style='background:#0e1419;border:1px solid #1f2933;border-radius:10px;padding:14px;margin-top:4px;'>", unsafe_allow_html=True)
             eid_t = str(cg.get("id", ""))
-            pts_t = get_global_mom_history().get(eid_t, [])
+            pts_t = get_global_mom_history().get(eid_t, ())
             events_t = []
             for p in pts_t:
                 if p.get("goal"):
-                    events_t.append(f"⚽ <b>{p['min']}'</b> — Tor! Spielstand: <b>{p.get('score', '')}</b>")
+                    events_t.append(f"⚽ **{p['min']}'** — Tor! Spielstand: **{p.get('score', '')}**")
                 elif max(p.get("mh", 0), p.get("mg", 0)) >= 80:
                     who = cg["heim"] if p.get("mh", 0) >= p.get("mg", 0) else cg["gast"]
-                    events_t.append(f"🔥 <b>{p['min']}'</b> — Druckwelle <b>{who}</b> ({max(p.get('mh', 0), p.get('mg', 0))}%)")
+                    events_t.append(f"🔥 **{p['min']}'** — Druckwelle **{who}** ({max(p.get('mh', 0), p.get('mg', 0))}%)")
             if events_t:
                 for ev in reversed(events_t[-8:]):
-                    st.markdown(f"<div style='padding:6px 4px;border-bottom:1px solid #1f2933;font-size:13px;color:#e6edf3;'>{ev}</div>", unsafe_allow_html=True)
+                    st.markdown(ev)
             else:
                 st.caption("Noch keine besonderen Ereignisse im Live-Verlauf erfasst.")
-            st.markdown("</div>", unsafe_allow_html=True)
 
         else:
-            render_momentum_chart(cg)   
+            render_momentum_chart(cg)
 st.markdown("---")
 st.subheader("📋 Alarm-Logbuch & Treffer-Auswertung")
 if st.session_state["alarm_log"]:
@@ -1282,8 +937,6 @@ if st.session_state["alarm_log"]:
     m3.metric("❌ Verloren", losses)
     m4.metric("⏳ Offen", open_cnt)
     m5.metric("🎯 Trefferquote", f"{win_rate:.1f} %")
-
-    import re
 
     def _parse_dom_diff(row):
         dom_s = str(row.get("Dominanz", "")).strip()
@@ -1365,36 +1018,15 @@ if st.session_state["alarm_log"]:
         t2.metric("📉 Trend < +15 %", f"{tr_lo_r:.1f} % ({tr_lo_w}/{tr_lo_d})")
         t3.metric("💪 Dominanz ≥ 25", f"{dom25_r:.1f} % ({dom25_w}/{dom25_d})")
         t4.metric("💰 Ø Treffer-Quote", f"{avg_q:.2f}")
+
     with st.expander("📂 Verlaufstabelle & CSV-Export anzeigen", expanded=False):
         view_cols = (
-            "Datum",
-            "Uhrzeit",
-            "Liga",
-            "Spiel",
-            "Stand",
-            "Min.",
-            "Druck",
-            "Druck H/G",
-            "Trend",
-            "Tipp",
-            "Quote",
-            "Ergebnis",
+            "Datum", "Uhrzeit", "Liga", "Spiel", "Stand", "Min.",
+            "Druck", "Druck H/G", "Trend", "Tipp", "Quote", "Ergebnis",
         )
         csv_cols = (
-            "Datum",
-            "Uhrzeit",
-            "Profil",
-            "Liga",
-            "Spiel",
-            "Stand",
-            "Min.",
-            "Druck",
-            "Druck H/G",
-            "Trend",
-            "Dominanz",
-            "Tipp",
-            "Quote",
-            "Ergebnis",
+            "Datum", "Uhrzeit", "Profil", "Liga", "Spiel", "Stand", "Min.",
+            "Druck", "Druck H/G", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis",
         )
         log_view = [{k: r.get(k, "") for k in view_cols} for r in st.session_state["alarm_log"]]
         st.dataframe(log_view, use_container_width=True, hide_index=True)
@@ -1410,7 +1042,7 @@ if st.session_state["alarm_log"]:
                 format_func=lambda i: eintraege_liste[i],
                 key="man_edit_sel",
             )
-            c_s1, c_s2, c_s3 = st.columns([2, 1.5, 1])
+            c_s1, c_s2, c_s3 = st.columns((1.2, 1.2, 0.8))
             neuer_status = c_s1.selectbox("Neuer Status", ["✅ Treffer", "❌ Daneben", "⏳ Läuft"], key="man_edit_stat")
             neuer_stand = c_s2.text_input("Endstand (optional)", value=str(st.session_state["alarm_log"][auswahl_idx].get("Stand", "")), key="man_edit_score")
             if c_s3.button("💾 Speichern", use_container_width=True, key="man_edit_btn"):
@@ -1422,9 +1054,7 @@ if st.session_state["alarm_log"]:
                 st.session_state.get("saved_to_gh", set()).discard(ziel_eintrag.get("key"))
                 st.rerun()
 
-        c_exp1, c_exp2 = st.columns([2, 1])
-
-        c_exp1, c_exp2 = st.columns([2, 1])
+        c_exp1, c_exp2 = st.columns(2)
         with c_exp1:
             csv_lines = [";".join(csv_cols)]
             for r in st.session_state["alarm_log"]:
@@ -1441,4 +1071,3 @@ if st.session_state["alarm_log"]:
                 st.rerun()
 else:
     st.caption("Noch keine Alarme aufgezeichnet. Sobald ein Live-Alarm ausgelöst wird, erscheint er hier automatisch.")
-    
