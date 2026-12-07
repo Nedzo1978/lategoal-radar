@@ -778,7 +778,7 @@ if alle_ansagen:
         hit_key = f"hit_{entry.get('key') or entry.get('_key') or eid_str}"
         if hit_key not in st.session_state["goal_spoken"]:
             st.session_state["goal_spoken"].add(hit_key)
-            play_alarm(
+            alle_ansagen.append(
                 f"Tooor! Treffer bei {g_cur['heim']} gegen {g_cur['gast']}! Neuer Spielstand {g_cur['th']} zu {g_cur['tg']}."
             )
     elif is_hz1 and (g_cur["det"] == "HT" or g_cur["min"] >= 46 or g_cur["state"] == "post"):
