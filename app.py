@@ -731,11 +731,13 @@ for g in games:
 
 if "bereits_gesprochen_ids" not in st.session_state:
     st.session_state["bereits_gesprochen_ids"] = set()
-    # Beim allerersten Laden der Seite: alle bereits offenen Spiele stumm merken (kein Reload-Spam!)
     for r in st.session_state["alarm_log"]:
         if str(r.get("Ergebnis", "")).startswith("⏳"):
             hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
             st.session_state["bereits_gesprochen_ids"].add(f"{r.get('Spiel', '')}_{hz_r}")
+
+if "goal_spoken" not in st.session_state:
+    st.session_state["goal_spoken"] = set()
 
 alle_ansagen = []
 
@@ -761,15 +763,11 @@ for entry in st.session_state["alarm_log"]:
     if ziel is None and entry.get("_tore") is not None:
         ziel = int(entry.get("_tore", 0)) + 1
     g_cur = g_map.get(eid_str)
-    if not g_cur and eid_str.isdigit():
-        # --- HIER BLEIBT DEIN BISHERIGER CODE ZUR TREFFER-PRÜFUNG UNVERÄNDERT ---
-        ...
-    # Direkt nach deiner Treffer-Prüfung (am Ende der for-Schleife):
-    if str(entry.get("Ergebnis", "")).startswith("✅"):
-        spiel_sauber = str(entry.get("Spiel", "")).replace(" vs. ", " gegen ")
-        alle_ansagen.append(f"Tor-Treffer! {spiel_sauber}, {entry.get('Tipp', '')} ist aufgegangen!")
+    if not g_cur:
+        continue
 
-
+    is_hz1 = "1. HZ" in str(entry.get("Tipp", ""))
+    if ziel is not None and (g_cur["th"] + g_cur["tg"]) >= ziel:
         entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
         hit_key = f"hit_{entry.get('key') or entry.get('_key') or eid_str}"
         if hit_key not in st.session_state["goal_spoken"]:
@@ -783,14 +781,12 @@ for entry in st.session_state["alarm_log"]:
         entry["Ergebnis"] = f"❌ Daneben ({g_cur['th']}:{g_cur['tg']})"
 
 sync_completed_alarms(st.session_state["alarm_log"])
+
 # 3. Nur EIN EINZIGES MAL abspielen (Alarme + Tor-Treffer zusammen)
 if alle_ansagen:
     gesamt_txt = " ... ".join(alle_ansagen)
     st.session_state["last_spoken_txt"] = gesamt_txt
     play_alarm(gesamt_txt)
-
-if aktive_alarme:
-    wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
