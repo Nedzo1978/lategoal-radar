@@ -769,11 +769,7 @@ for entry in st.session_state["alarm_log"]:
         spiel_sauber = str(entry.get("Spiel", "")).replace(" vs. ", " gegen ")
         alle_ansagen.append(f"Tor-Treffer! {spiel_sauber}, {entry.get('Tipp', '')} ist aufgegangen!")
 
-# 3. Nur EIN EINZIGES MAL abspielen (Alarme + Treffer zusammen)
-if alle_ansagen:
-    gesamt_txt = " ... ".join(alle_ansagen)
-    st.session_state["last_spoken_txt"] = gesamt_txt
-    play_alarm(gesamt_txt)
+
         entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
         hit_key = f"hit_{entry.get('key') or entry.get('_key') or eid_str}"
         if hit_key not in st.session_state["goal_spoken"]:
@@ -787,6 +783,14 @@ if alle_ansagen:
         entry["Ergebnis"] = f"❌ Daneben ({g_cur['th']}:{g_cur['tg']})"
 
 sync_completed_alarms(st.session_state["alarm_log"])
+# 3. Nur EIN EINZIGES MAL abspielen (Alarme + Tor-Treffer zusammen)
+if alle_ansagen:
+    gesamt_txt = " ... ".join(alle_ansagen)
+    st.session_state["last_spoken_txt"] = gesamt_txt
+    play_alarm(gesamt_txt)
+
+if aktive_alarme:
+    wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
