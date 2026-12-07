@@ -819,7 +819,7 @@ else:
         f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
     )
     if c_inf2.button("🔊 Ansage testen", use_container_width=True):
-        play_alarm(st.session_state.get("last_spoken_txt", "Sprachausgabe für LateGoal Radar ist aktiv!"))
+        play_alarm("Test-Ansage. Sprachausgabe für LateGoal Radar ist aktiv!")
 with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
     top_rows = []
     for x in islice((g for g in games if g["state"] == "in"), 5):
@@ -1029,7 +1029,16 @@ if st.session_state["alarm_log"]:
             "Druck", "Druck H/G", "Trend", "Dominanz", "Tipp", "Quote", "Ergebnis",
         )
         log_view = [{k: r.get(k, "") for k in view_cols} for r in st.session_state["alarm_log"]]
-        st.dataframe(log_view, use_container_width=True, hide_index=True)
+        st.dataframe(
+            log_view,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Liga": st.column_config.TextColumn("Liga", width="medium"),
+                "Spiel": st.column_config.TextColumn("Spiel", width="large"),
+                "Ergebnis": st.column_config.TextColumn("Ergebnis", width="medium"),
+            },
+        )
 
         with st.expander("✏️ Ergebnis manuell korrigieren"):
             eintraege_liste = [
