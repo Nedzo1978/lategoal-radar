@@ -623,9 +623,13 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Wo
 
     if profil != "🎛️ Eigene Werte" and profil != cfg.get("profil"):
         min_druck, min_dom_diff, min_quote, max_quote, start_hz1, stop_hz1, start_hz2, stop_hz2, nur_knapp = get_preset_values(profil)
+        max_dom_diff = 100
+        max_trend = 100
     else:
         min_druck = int(cfg.get("min_druck", 82))
-        min_dom_diff = int(cfg.get("min_dom_diff", 15))
+        min_dom_diff = int(cfg.get("min_dom_diff", 0))
+        max_dom_diff = int(cfg.get("max_dom_diff", 24))
+        max_trend = int(cfg.get("max_trend", 14))
         min_quote = float(cfg.get("min_quote", 1.65))
         max_quote = float(cfg.get("max_quote", 2.25))
         start_hz1 = int(cfg.get("start_hz1", 31))
@@ -640,11 +644,13 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Wo
     c1, c2, c3 = st.columns(3)
     with c1:
         min_druck = st.slider("Mindest-Druck für Alarm", 50, 95, min_druck)
-        min_dom_diff = st.slider("Min. Druck-Unterschied H/G (0 = aus)", 0, 50, min_dom_diff, step=5)
+        min_dom_diff = st.slider("Min. Druck-Unterschied H/G (0 = aus)", 0, 50, min_dom_diff, step=1)
+        max_dom_diff = st.slider("Max. Druck-Unterschied H/G (100 = aus)", 10, 100, max_dom_diff, step=1)
         min_quote = st.slider("Mindestquote", 1.20, 2.50, min_quote, 0.05)
     with c2:
         start_hz1 = st.slider("1. HZ Alarm ab Minute", 15, 35, start_hz1)
         stop_hz1 = st.slider("1. HZ Alarm bis Minute", 35, 44, stop_hz1)
+        max_trend = st.slider("Max. Trend % (100 = aus)", 0, 100, max_trend, step=1)
         max_quote = st.slider("Maximalquote", 1.60, 4.00, max_quote, 0.05)
     with c3:
         start_hz2 = st.slider("2. HZ Alarm ab Minute", 55, 82, start_hz2)
@@ -654,6 +660,8 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Wo
     if any([
         min_druck != cfg.get("min_druck"),
         min_dom_diff != cfg.get("min_dom_diff"),
+        max_dom_diff != cfg.get("max_dom_diff", 100),
+        max_trend != cfg.get("max_trend", 100),
         min_quote != cfg.get("min_quote"),
         max_quote != cfg.get("max_quote"),
         start_hz1 != cfg.get("start_hz1"),
@@ -665,9 +673,12 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Wo
         profil = "🎛️ Eigene Werte"
 
     new_cfg = {
-        "profil": profil, "min_druck": min_druck, "min_dom_diff": min_dom_diff,
+        "profil": profil, "min_druck": min_druck,
+        "min_dom_diff": min_dom_diff, "max_dom_diff": max_dom_diff,
+        "max_trend": max_trend,
         "min_quote": min_quote, "max_quote": max_quote,
-        "start_hz1": start_hz1, "stop_hz1": stop_hz1, "start_hz2": start_hz2, "stop_hz2": stop_hz2,
+        "start_hz1": start_hz1, "stop_hz1": stop_hz1,
+        "start_hz2": start_hz2, "stop_hz2": stop_hz2,
         "nur_knapp": nur_knapp, "risiko_pct": risiko_pct,
     }
     if float(bankroll) != float(st.session_state["saved_bankroll"]):
@@ -676,6 +687,7 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Wo
     if new_cfg != st.session_state["saved_cfg"]:
         st.session_state["saved_cfg"] = new_cfg
         save_settings(new_cfg)
+
 games = load_espn()
 if not games:
     st.warning("Aktuell sind keine Spiele geladen. Bitte Seite neu laden.")
