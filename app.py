@@ -843,8 +843,6 @@ else:
     c_inf1.info(
         f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
     )
-    if c_inf2.button("🔊 Ansage testen", use_container_width=True):
-        play_alarm("Test-Ansage. Sprachausgabe für LateGoal Radar ist aktiv!")
 with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
     top_rows = []
     for x in islice((g for g in games if g["state"] == "in"), 5):
