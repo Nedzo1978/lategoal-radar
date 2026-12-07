@@ -3,7 +3,7 @@
   "min_druck": 78,
   "min_dom_diff": 0,
   "max_dom_diff": 30,
-  "max_trend": 100,
+  "max_trend": 22,
   "min_quote": 1.65,
   "max_quote": 2.2,
   "start_hz1": 21,
