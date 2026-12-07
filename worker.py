@@ -26,15 +26,15 @@ CSV_COLS = (
 )
 
 DEFAULT_CFG = {
-    "profil": "🎛️ Eigene Werte",
-    "min_druck": 70,
+    "profil": "🎯 Scharf (Profi-Filter)",
+    "min_druck": 82,
     "min_dom_diff": 15,
     "min_quote": 1.65,
-    "max_quote": 2.20,
-    "start_hz1": 28,
-    "stop_hz1": 39,
-    "start_hz2": 70,
-    "stop_hz2": 82,
+    "max_quote": 2.25,
+    "start_hz1": 31,
+    "stop_hz1": 38,
+    "start_hz2": 78,
+    "stop_hz2": 84,
     "nur_knapp": True,
     "risiko_pct": 5.0,
 }
@@ -42,11 +42,16 @@ DEFAULT_CFG = {
 EXTRA_LEAGUES = (
     "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
     "esp.copa_del_rey", "ita.coppa_italia", "eng.5", "por.1", "eng.1",
-    "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1", "ita.2",
-    "esp.1", "esp.2", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
+    "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1",
+    "esp.1", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
-    "chn.1", "bra.1", "arg.1", "usa.1", "uzb.1", "all",
+    "chn.1", "bra.1", "usa.1", "uzb.1", "all",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa", "uefa.europa.conf",
+)
+
+BLOCKED_LEAGUE_KEYWORDS = (
+    "laliga 2", "segunda", "serie b", "chilean", "primera división",
+    "argentine", "liga profesional", "u17", "u18", "u19", "u20", "u21", "u23", "women"
 )
 
 
@@ -131,6 +136,7 @@ def _clean_league_name(ev, fallback="International"):
         return slug.replace(".", " ").replace("_", " ").replace("-", " ").title()
     return fallback
 
+
 def fetch_board(code):
     try:
         data = requests.get(f"{BASE_URL}/{code}/scoreboard", timeout=6).json()
@@ -142,6 +148,8 @@ def fetch_board(code):
         return evs
     except Exception:
         return ()
+
+
 def analyze_ev(ev):
     comp = next(iter(ev["competitions"]))
     cs = tuple(comp["competitors"])
@@ -187,7 +195,11 @@ def analyze_ev(ev):
     druck_heim = min(int(((h_pwr / max(minute, 6)) * 55 * faktor) + (8 if hb >= 65 else 0)), 100)
     druck_gast = min(int(((g_pwr / max(minute, 6)) * 55 * faktor) + (8 if gb >= 65 else 0)), 100)
     h_dom = int((h_pwr / max(h_pwr + g_pwr, 1)) * 100)
-    dom_team = f"🔥 {heim} ({h_dom}%)" if h_dom >= 60 else (f"🔥 {gast} ({100-h_dom}%)" if h_dom <= 40 else f"⚔️ Ausgeglichen ({h_dom}% : {100-h_dom}%)")
+    dom_team = (
+        f"🔥 {heim} ({h_dom}%)"
+        if h_dom >= 60
+        else (f"🔥 {gast} ({100 - h_dom}%)" if h_dom <= 40 else f"⚔️ Ausgeglichen ({h_dom}% : {100 - h_dom}%)")
+    )
     dom_diff = abs(h_dom - (100 - h_dom))
     return {
         "id": ev["id"],
@@ -236,8 +248,8 @@ def run_once(cfg, state_obj):
     with ThreadPoolExecutor(max_workers=10) as ex:
         for board in ex.map(fetch_board, EXTRA_LEAGUES):
             for ev in board:
-                nm = ev.get("name", "")
-                if any(x in nm for x in ("U17", "U18", "U19", "U20", "U21", "U23", "Women")):
+                nm = f"{ev.get('name', '')} {ev.get('_liga_label', '')}".lower()
+                if any(x in nm for x in BLOCKED_LEAGUE_KEYWORDS):
                     continue
                 if ev["id"] not in seen:
                     seen.add(ev["id"])
@@ -284,18 +296,18 @@ def run_once(cfg, state_obj):
             if akt_tore > row.get("_tore", 0) and not hz1_vorbei:
                 row["Ergebnis"] = f"✅ Treffer ({gm['th']}:{gm['tg']})"
                 send_telegram(
-                    f"<blockquote>🟩🟩🟩 <b>TOOOOR! TREFFER!</b> 🟩🟩🟩\n"
+                    f"🟩🟩🟩 <b>TOOOOR! TREFFER!</b> 🟩🟩🟩\n"
                     f"⚽ <b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\n"
-                    f"✅ Tipp <b>{row['Tipp']}</b> hat getroffen!</blockquote>"
+                    f"✅ Tipp <b>{row['Tipp']}</b> hat getroffen!"
                 )
                 completed.append(row)
                 continue
             if gm["state"] == "post" or hz1_vorbei:
                 row["Ergebnis"] = f"❌ Daneben ({gm['th']}:{gm['tg']})"
                 send_telegram(
-                    f"<blockquote>🟥🟥🟥 <b>KEIN TOR – VERLOREN</b> 🟥🟥🟥\n"
+                    f"🟥🟥🟥 <b>KEIN TOR – VERLOREN</b> 🟥🟥🟥\n"
                     f"⚽ <b>{gm['heim']} {gm['th']}:{gm['tg']} {gm['gast']}</b> ({gm['det']})\n"
-                    f"❌ Tipp <b>{row['Tipp']}</b> leider nicht gefallen.</blockquote>"
+                    f"❌ Tipp <b>{row['Tipp']}</b> leider nicht gefallen."
                 )
                 completed.append(row)
                 continue
@@ -304,11 +316,19 @@ def run_once(cfg, state_obj):
     if completed:
         append_archive(completed)
 
-    scharf = "Scharf" in cfg.get("profil", "")
+    min_druck_eff = max(int(cfg.get("min_druck", 82)), 82)
+    start_hz1 = max(int(cfg.get("start_hz1", 31)), 31)
+    stop_hz1 = int(cfg.get("stop_hz1", 38))
+    start_hz2 = max(int(cfg.get("start_hz2", 78)), 78)
+    stop_hz2 = int(cfg.get("stop_hz2", 84))
+
     for g in analyzed:
         det_low = str(g.get("det", "")).lower()
         if any(x in det_low for x in ("half", "ht", "pause")):
             continue
+        if any(x in g["ln"].lower() for x in BLOCKED_LEAGUE_KEYWORDS):
+            continue
+
         hz_key = f"{g['id']}_{'1H' if g['min'] <= 45 and '2h' not in det_low else '2H'}"
         mh = hist.setdefault(hz_key, [])
         mh.append({"t": now_ts, "b": g["basis"]})
@@ -319,23 +339,29 @@ def run_once(cfg, state_obj):
             dt_min = max((cur_w[-1]["t"] - cur_w[0]["t"]) / 60.0, 2.0)
             mom_druck = min(int(((max(cur_w[-1]["b"] - cur_w[0]["b"], 0.0) / dt_min) * 55 * g["faktor"]) + g["bonus"]), 100)
             g["druck"] = min(int(round(0.65 * mom_druck + 0.35 * g["druck"])), 100)
-            if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w[0]["t"]) >= 120:
-                prev_dt = max((prev_w[-1]["t"] - prev_w[0]["t"]) / 60.0, 2.0)
-                prev_druck = min(int(((max(prev_w[-1]["b"] - prev_w[0]["b"], 0.0) / prev_dt) * 55 * g["faktor"]) + g["bonus"]), 100)
-                trend, trend_valid = mom_druck - prev_druck, True
+        if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w[0]["t"]) >= 120:
+            prev_dt = max((prev_w[-1]["t"] - prev_w[0]["t"]) / 60.0, 2.0)
+            prev_druck = min(int(((max(prev_w[-1]["b"] - prev_w[0]["b"], 0.0) / prev_dt) * 55 * g["faktor"]) + g["bonus"]), 100)
+            trend, trend_valid = mom_druck - prev_druck, True
 
-        quote, markt = get_live_odds(g["min"], g["th"] + g["tg"], g["state"])
-        zeit_ok = (cfg["start_hz1"] <= g["min"] <= cfg["stop_hz1"]) if g["min"] <= 45 else (cfg["start_hz2"] <= g["min"] <= cfg["stop_hz2"])
-        knapp_ok = (abs(g["th"] - g["tg"]) <= 1) if cfg["nur_knapp"] else True
+        tore_ges = g["th"] + g["tg"]
+        is_1h = g["min"] <= 45 and "2h" not in det_low
+        if is_1h:
+            stand_ok = tore_ges == 0
+            zeit_ok = start_hz1 <= g["min"] <= stop_hz1
+        else:
+            stand_ok = (1 <= tore_ges <= 3) and (abs(g["th"] - g["tg"]) == 1)
+            zeit_ok = start_hz2 <= g["min"] <= stop_hz2
+
+        quote, markt = get_live_odds(g["min"], tore_ges, g["state"])
         dom_ok = g.get("dom_diff", 100) >= int(cfg.get("min_dom_diff", 15))
         if (
-            (g["th"] + g["tg"]) < 4
+            stand_ok
             and zeit_ok
-            and knapp_ok
             and dom_ok
-            and g["druck"] >= cfg["min_druck"]
+            and g["druck"] >= min_druck_eff
             and (not trend_valid or trend >= -3)
-            and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.20)
+            and cfg["min_quote"] <= quote <= cfg.get("max_quote", 2.25)
         ):
             hz_tag = "HT1" if "1. HZ" in markt else "FT"
             log_key = f"{g['id']}_{hz_tag}"
@@ -347,10 +373,10 @@ def run_once(cfg, state_obj):
                     {
                         "_key": log_key,
                         "_eid": g["id"],
-                        "_tore": g["th"] + g["tg"],
+                        "_tore": tore_ges,
                         "Datum": de_now.strftime("%Y-%m-%d"),
                         "Uhrzeit": de_now.strftime("%H:%M"),
-                        "Profil": "Scharf" if scharf else "Standard",
+                        "Profil": "🎯 Profi-Filter",
                         "Liga": g["ln"],
                         "Spiel": f"{g['heim']} vs. {g['gast']}",
                         "Stand": f"{g['th']}:{g['tg']}",
@@ -365,34 +391,16 @@ def run_once(cfg, state_obj):
                     }
                 )
                 send_telegram(
-                    f"<blockquote>🟨🟨🟨 <b>NEUER LIVE-ALARM (24/7)</b> 🟨🟨🟨\n"
+                    f"🟨🟨🟨 <b>NEUER LIVE-ALARM (24/7)</b> 🟨🟨🟨\n"
                     f"🏆 {g['ln']} • {g['min']}. Min.\n"
                     f"⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n"
                     f"🔥 Druck: <b>{g['druck']}/100</b> (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)}) | 📈 Trend: <b>{trend:+}%</b>\n"
-                    f"🎯 Tipp: <b>{markt} Tore</b> | Quote: <b>{quote:.2f}</b></blockquote>"
+                    f"🎯 Tipp: <b>{markt} Tore</b> | Quote: <b>{quote:.2f}</b>"
                 )
 
 
 if __name__ == "__main__":
-    print("🚀 LateGoal 24/7-Worker gestartet...")
     cfg, _ = gh_get_json(SETTINGS_URL, DEFAULT_CFG)
     state_obj, state_sha = gh_get_json(STATE_URL, {"hist": {}, "active_log": [], "sent_keys": []})
-    last_gh_sync = 0.0
-
-    while True:
-        try:
-            now_s = time.time()
-            # Einstellungen & State alle 3 Minuten mit GitHub abgleichen
-            if now_s - last_gh_sync >= 180:
-                new_cfg, _ = gh_get_json(SETTINGS_URL, cfg)
-                if new_cfg:
-                    cfg = new_cfg
-                _, state_sha = gh_get_json(STATE_URL, state_obj)
-                gh_put_json(STATE_URL, state_obj, state_sha, "24/7 Worker State Sync")
-                last_gh_sync = now_s
-
-            run_once(cfg, state_obj)
-        except Exception as exc:
-            print(f"⚠️ Fehler im Zyklus: {exc}")
-
-        time.sleep(30)
+    run_once(cfg, state_obj)
+    gh_put_json(STATE_URL, state_obj, state_sha, "24/7 Worker State Update")
