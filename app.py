@@ -751,7 +751,7 @@ if worker_ansagen:
         else f"Achtung Tor-Alarm! {worker_ansagen[0]}"
     )
     st.session_state["last_spoken_txt"] = txt_w
-    play_alarm(txt_w)
+    # play_alarm(txt_w)  <-- Auskommentiert: Kein Autoplay mehr beim Aktualisieren!
 
 g_map = {str(x["id"]): x for x in games}
 for entry in st.session_state["alarm_log"]:
