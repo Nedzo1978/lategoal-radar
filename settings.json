@@ -7,7 +7,7 @@
   "min_quote": 1.65,
   "max_quote": 2.2,
   "start_hz1": 28,
-  "stop_hz1": 42,
+  "stop_hz1": 41,
   "start_hz2": 65,
   "stop_hz2": 87,
   "nur_knapp": true,
