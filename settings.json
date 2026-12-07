@@ -4,7 +4,7 @@
   "min_dom_diff": 0,
   "max_dom_diff": 35,
   "max_trend": 30,
-  "min_quote": 1.7,
+  "min_quote": 1.65,
   "max_quote": 2.2,
   "start_hz1": 28,
   "stop_hz1": 36,
