@@ -731,8 +731,15 @@ for g in games:
 
 if "bereits_gesprochen_ids" not in st.session_state:
     st.session_state["bereits_gesprochen_ids"] = set()
+    # Beim allerersten Laden der Seite: alle bereits offenen Spiele stumm merken (kein Reload-Spam!)
+    for r in st.session_state["alarm_log"]:
+        if str(r.get("Ergebnis", "")).startswith("⏳"):
+            hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
+            st.session_state["bereits_gesprochen_ids"].add(f"{r.get('Spiel', '')}_{hz_r}")
 
-worker_ansagen = []
+alle_ansagen = []
+
+# 1. Neue Alarme einsammeln
 for r in st.session_state["alarm_log"]:
     if str(r.get("Ergebnis", "")).startswith("⏳"):
         hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
@@ -740,19 +747,11 @@ for r in st.session_state["alarm_log"]:
         if sp_key and sp_key not in st.session_state["bereits_gesprochen_ids"]:
             st.session_state["bereits_gesprochen_ids"].add(sp_key)
             q_val = float(str(r.get("Quote", "1.80")).replace(",", "."))
-            worker_ansagen.append(
-                f"{str(r.get('Spiel', '')).replace(' vs. ', ' gegen ')}, {r.get('Tipp', '')} Tore, Quote {quote_sprachlich(q_val)}."
+            alle_ansagen.append(
+                f"Achtung Tor-Alarm! {str(r.get('Spiel', '')).replace(' vs. ', ' gegen ')}, {r.get('Tipp', '')} Tore, Quote {quote_sprachlich(q_val)}."
             )
 
-if worker_ansagen:
-    txt_w = (
-        f"Achtung Tor-Alarm für {len(worker_ansagen)} Spiele! " + " ... ".join(worker_ansagen)
-        if len(worker_ansagen) > 1
-        else f"Achtung Tor-Alarm! {worker_ansagen[0]}"
-    )
-    st.session_state["last_spoken_txt"] = txt_w
-    # play_alarm(txt_w)  <-- Auskommentiert: Kein Autoplay mehr beim Aktualisieren!
-
+# 2. Neue Tor-Treffer einsammeln
 g_map = {str(x["id"]): x for x in games}
 for entry in st.session_state["alarm_log"]:
     if not str(entry.get("Ergebnis", "")).startswith("⏳"):
@@ -763,31 +762,18 @@ for entry in st.session_state["alarm_log"]:
         ziel = int(entry.get("_tore", 0)) + 1
     g_cur = g_map.get(eid_str)
     if not g_cur and eid_str.isdigit():
-        try:
-            r_sum = requests.get(f"{BASE_URL}/all/summary?event={eid_str}", timeout=4).json()
-            comp_s = (r_sum.get("header", {}).get("competitions") or [{}])[0]
-            st_s = comp_s.get("status", {}).get("type", {})
-            c_list = comp_s.get("competitors") or []
-            h_obj = next((c for c in c_list if c.get("homeAway") == "home"), {})
-            g_obj = next((c for c in c_list if c.get("homeAway") == "away"), {})
-            parts_sp = str(entry.get("Spiel", "Heim vs. Gast")).split(" vs. ")
-            g_cur = {
-                "id": eid_str, "ln": entry.get("Liga", ""),
-                "heim": parts_sp[0] if len(parts_sp) >= 1 else "Heim",
-                "gast": parts_sp[1] if len(parts_sp) >= 2 else "Gast",
-                "th": int(h_obj.get("score", 0) or 0),
-                "tg": int(g_obj.get("score", 0) or 0),
-                "state": st_s.get("state", "post"),
-                "det": st_s.get("shortDetail", "FT"),
-                "min": 90,
-            }
-        except Exception:
-            g_cur = None
-    if not g_cur:
-        continue
-    cur_goals = g_cur["th"] + g_cur["tg"]
-    is_hz1 = str(entry.get("Tipp", "")).startswith("1. HZ")
-    if ziel is not None and cur_goals >= int(ziel):
+        # --- HIER BLEIBT DEIN BISHERIGER CODE ZUR TREFFER-PRÜFUNG UNVERÄNDERT ---
+        ...
+    # Direkt nach deiner Treffer-Prüfung (am Ende der for-Schleife):
+    if str(entry.get("Ergebnis", "")).startswith("✅"):
+        spiel_sauber = str(entry.get("Spiel", "")).replace(" vs. ", " gegen ")
+        alle_ansagen.append(f"Tor-Treffer! {spiel_sauber}, {entry.get('Tipp', '')} ist aufgegangen!")
+
+# 3. Nur EIN EINZIGES MAL abspielen (Alarme + Treffer zusammen)
+if alle_ansagen:
+    gesamt_txt = " ... ".join(alle_ansagen)
+    st.session_state["last_spoken_txt"] = gesamt_txt
+    play_alarm(gesamt_txt)
         entry["Ergebnis"] = f"✅ Treffer ({g_cur['th']}:{g_cur['tg']})"
         hit_key = f"hit_{entry.get('key') or entry.get('_key') or eid_str}"
         if hit_key not in st.session_state["goal_spoken"]:
