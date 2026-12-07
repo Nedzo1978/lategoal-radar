@@ -28,7 +28,9 @@ CSV_COLS = (
 DEFAULT_CFG = {
     "profil": "🎯 Scharf (Profi-Filter)",
     "min_druck": 82,
-    "min_dom_diff": 15,
+    "min_dom_diff": 0,
+    "max_dom_diff": 24,
+    "max_trend": 14,
     "min_quote": 1.65,
     "max_quote": 2.25,
     "start_hz1": 31,
