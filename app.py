@@ -739,7 +739,7 @@ if "bereits_gesprochen_ids" not in st.session_state:
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
-if aktive_alarme:
+if False and aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
     jetzt_de = datetime.now(ZoneInfo("Europe/Berlin"))
