@@ -9,7 +9,7 @@
   "start_hz1": 28,
   "stop_hz1": 38,
   "start_hz2": 76,
-  "stop_hz2": 85,
+  "stop_hz2": 84,
   "nur_knapp": true,
   "risiko_pct": 5.0
 }
