@@ -761,6 +761,29 @@ if aktive_alarme:
                 },
             )
             check_alarm_value(g)
+            try:
+                tg_tok = st.secrets.get("TG_TOKEN", "")
+                tg_cid = st.secrets.get("TG_CHAT_ID", "")
+                if tg_tok and tg_cid:
+                    requests.post(
+                        f"https://telegram.org{tg_tok}/sendMessage",
+                        json={
+                            "chat_id": tg_cid,
+                            "parse_mode": "HTML",
+                            "text": (
+                                f"🚨 <b>NEUER LIVE-ALARM (APP)</b> 🚨\n"
+                                f"🏆 {g['ln']} • {g['min']}. Min.\n"
+                                f"⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n"
+                                f"🔥 Druck: <b>{g['druck']}/100</b> (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)}) | 📈 Trend: <b>{g['trend']:+}%</b>\n"
+                                f"🎯 Tipp: <b>{g['markt']} Tore</b> | Quote: <b>{g['quote']:.2f}</b>"
+                            ),
+                        },
+                        timeout=5,
+                    )
+            except Exception:
+                pass
+
+    
     col_al, col_bet = st.columns((3.0, 1))
     with col_al:
         html(
