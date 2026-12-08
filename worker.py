@@ -356,11 +356,11 @@ def run_once(cfg, state_obj):
         mh.append({"t": now_ts, "b": g["basis"]})
         cur_w = [x for x in mh if now_ts - x["t"] <= 600]
         prev_w = [x for x in mh if 600 < now_ts - x["t"] <= 1200]
-        trend, trend_valid = 0, False
+        trend, trend_valid, mom_druck = 0, False, g["druck"]
         if len(cur_w) >= 2 and (cur_w[-1]["t"] - cur_w[0]["t"]) >= 120:
             dt_min = max((cur_w[-1]["t"] - cur_w[0]["t"]) / 60.0, 2.0)
             mom_druck = min(int(((max(cur_w[-1]["b"] - cur_w[0]["b"], 0.0) / dt_min) * 55 * g["faktor"]) + g["bonus"]), 100)
-            g["druck"] = min(int(round(0.65 * mom_druck + 0.35 * g["druck"])), 100)
+            g["druck"] = max(g["druck"], min(int(round(0.40 * mom_druck + 0.60 * g["druck"])), 100))
         if len(prev_w) >= 2 and (prev_w[-1]["t"] - prev_w[0]["t"]) >= 120:
             prev_dt = max((prev_w[-1]["t"] - prev_w[0]["t"]) / 60.0, 2.0)
             prev_druck = min(int(((max(prev_w[-1]["b"] - prev_w[0]["b"], 0.0) / prev_dt) * 55 * g["faktor"]) + g["bonus"]), 100)
@@ -370,7 +370,7 @@ def run_once(cfg, state_obj):
         diff_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
         is_1h = g["min"] <= 45 and "2h" not in det_low
         if is_1h:
-            stand_ok = (tore_ges == 0) and diff_ok
+            stand_ok = (tore_ges <= 1) and diff_ok
             zeit_ok = start_hz1 <= g["min"] <= stop_hz1
         else:
             stand_ok = (1 <= tore_ges <= 3) and diff_ok
@@ -384,7 +384,6 @@ def run_once(cfg, state_obj):
             and zeit_ok
             and dom_ok
             and g["druck"] >= min_druck_eff
-            and (not trend_valid or trend >= -5)
             and float(cfg.get("min_quote", 1.65)) <= quote <= float(cfg.get("max_quote", 2.25))
         ):
             hz_tag = "HT1" if "1. HZ" in markt else "FT"
