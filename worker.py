@@ -385,7 +385,7 @@ def run_once(cfg, state_obj):
             and g["druck"] >= min_druck_eff
             and (not trend_valid or trend >= -5)
             and float(cfg.get("min_quote", 1.65)) <= quote <= float(cfg.get("max_quote", 2.25))
-        )):
+        ):
 
         if (
             stand_ok
