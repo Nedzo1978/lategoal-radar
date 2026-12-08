@@ -762,11 +762,11 @@ if aktive_alarme:
             )
             check_alarm_value(g)
             try:
-                tg_tok = st.secrets.get("TG_TOKEN", "")
-                tg_cid = st.secrets.get("TG_CHAT_ID", "")
+                tg_tok = st.secrets.get("TG_TOKEN") or os.environ.get("TG_TOKEN", "")
+                tg_cid = st.secrets.get("TG_CHAT_ID") or os.environ.get("TG_CHAT_ID", "")
                 if tg_tok and tg_cid:
                     requests.post(
-                        f"https://telegram.org{tg_tok}/sendMessage",
+                        "https://telegram.org" + str(tg_tok) + "/sendMessage",
                         json={
                             "chat_id": tg_cid,
                             "parse_mode": "HTML",
