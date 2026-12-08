@@ -377,9 +377,15 @@ def run_once(cfg, state_obj):
             zeit_ok = start_hz2 <= g["min"] <= stop_hz2
 
         quote, markt = get_live_odds(g["min"], tore_ges, g["state"])
-        dom_diff = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0))
-        dom_ok = int(cfg.get("min_dom_diff", 0)) <= dom_diff <= int(cfg.get("max_dom_diff", 100))
-        trend_ok = (not trend_valid) or (-5 <= trend <= int(cfg.get("max_trend", 100)))
+        dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= int(cfg.get("min_dom_diff", 0))
+        if (
+            stand_ok
+            and zeit_ok
+            and dom_ok
+            and g["druck"] >= min_druck_eff
+            and (not trend_valid or trend >= -5)
+            and float(cfg.get("min_quote", 1.65)) <= quote <= float(cfg.get("max_quote", 2.25))
+        )):
 
         if (
             stand_ok
