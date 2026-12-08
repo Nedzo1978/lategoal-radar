@@ -837,12 +837,7 @@ if alle_ansagen:
     gesamt_txt = " ... ".join(alle_ansagen)
     st.session_state["last_spoken_txt"] = gesamt_txt
     play_alarm(gesamt_txt)
-else:
-    c_inf1, c_inf2 = st.columns((4, 1))
-    live_cnt = sum(1 for x in games if x["state"] == "in")
-    c_inf1.info(
-        f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
-    )
+
 with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
     top_rows = []
     for x in islice((g for g in games if g["state"] == "in"), 5):
