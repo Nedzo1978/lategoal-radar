@@ -6,7 +6,7 @@
   "max_trend": 100,
   "min_quote": 1.65,
   "max_quote": 2.2,
-  "start_hz1": 25,
+  "start_hz1": 27,
   "stop_hz1": 44,
   "start_hz2": 75,
   "stop_hz2": 88,
