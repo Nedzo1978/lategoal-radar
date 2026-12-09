@@ -8,7 +8,7 @@
   "max_quote": 2.2,
   "start_hz1": 30,
   "stop_hz1": 44,
-  "start_hz2": 70,
+  "start_hz2": 72,
   "stop_hz2": 82,
   "nur_knapp": false,
   "risiko_pct": 5.0
