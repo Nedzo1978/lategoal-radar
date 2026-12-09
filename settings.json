@@ -1,7 +1,7 @@
 {
   "profil": "🎛️ Eigene Werte",
   "min_druck": 60,
-  "min_dom_diff": 6,
+  "min_dom_diff": 15,
   "max_dom_diff": 100,
   "max_trend": 100,
   "min_quote": 1.65,
