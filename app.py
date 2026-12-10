@@ -662,8 +662,8 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Wo
             "🛡️ Konservativ (Hohe Trefferquote)",
             "🎛️ Eigene Werte",
         )
-        saved_prof = cfg.get("profil", "🎯 Profi-Filter (Sonntags-Sieger)")
-        prof_idx = profile_opts.index(saved_prof) if saved_prof in profile_opts else 0
+        saved_prof = cfg.get("profil", "🎛️ Eigene Werte")
+        prof_idx = profile_opts.index(saved_prof) if saved_prof in profile_opts else 5
         profil = st.selectbox("Vorlage wählen (danach mit Reglern frei anpassbar)", profile_opts, index=prof_idx)
 
     if profil != "🎛️ Eigene Werte" and profil != cfg.get("profil"):
