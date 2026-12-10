@@ -198,12 +198,21 @@ def play_alarm(text):
         b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
         mime = "audio/wav"
 
+    
+
     html(
         f'[[audio id="lategoal-voice" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
         f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
         '[[script]](function(){var a=document.getElementById("lategoal-voice");if(a){a.volume=1.0;var p=a.play();if(p!==undefined){p.catch(function(){});}}})();[[/script]]'
     )
 
+if "ws_speak_queue" in st.session_state:
+    _wsa = st.session_state.pop("ws_speak_queue")
+    try:
+        _wsq = quote_sprachlich(float(_wsa.get("Quote", 0) or 0))
+        play_alarm(f"Neuer Alarm! {_wsa.get('Spiel', '')}. Tipp: {_wsa.get('Tipp', '')}. Quote {_wsq}.")
+    except Exception:
+        pass
 
 html(
     "[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }"
