@@ -609,7 +609,7 @@ def get_auto_profil():
 
 def get_preset_values(p_name):
     if p_name == "🎯 Profi-Filter (Sonntags-Sieger)":
-        return 82, 15, 1.65, 2.25, 31, 38, 78, 84, True
+        return 73, 0, 1.70, 2.25, 25, 40, 70, 85, True
     if p_name == "🤖 Automatik (Wochentag / Wochenende)":
         p_name = get_auto_profil()
     if p_name == "🛡️ Konservativ (Hohe Trefferquote)":
