@@ -731,57 +731,23 @@ for g in games:
 
 if "bereits_gesprochen_ids" not in st.session_state:
     st.session_state["bereits_gesprochen_ids"] = set()
-    for r in st.session_state["alarm_log"]:
-        if str(r.get("Ergebnis", "")).startswith("⏳"):
-            hz_r = "hz1" if "1. HZ" in str(r.get("Tipp", "")) else "hz2"
-            st.session_state["bereits_gesprochen_ids"].add(f"{r.get('Spiel', '')}_{hz_r}")
 
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
-if False and aktive_alarme:
+if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
-    jetzt_de = datetime.now(ZoneInfo("Europe/Berlin"))
     for g in aktive_alarme:
-        g_key = f"{g['id']}_{g['th']}_{g['tg']}_{g['markt']}"
-        if not any(x.get("key") == g_key for x in st.session_state["alarm_log"]):
-            st.session_state["alarm_log"].insert(
-                0,
-                {
-                    "key": g_key, "eid": g["id"], "heim": g["heim"], "gast": g["gast"],
-                    "ziel_tore": g["th"] + g["tg"] + 1,
-                    "Datum": jetzt_de.strftime("%Y-%m-%d"), "Uhrzeit": jetzt_de.strftime("%H:%M"),
-                    "Profil": profil, "Liga": g["ln"], "Spiel": f"{g['heim']} vs. {g['gast']}",
-                    "Stand": f"{g['th']}:{g['tg']}", "Min.": f"{g['min']}'",
-                    "Druck": f"{g['druck']}/100",
-                    "Druck H/G": f"{g.get('druck_heim', 0)} : {g.get('druck_gast', 0)}",
-                    "Trend": f"{g['trend']:+}%", "Dominanz": g.get("dom_team", ""),
-                    "Tipp": g["markt"], "Quote": f"{g['quote']:.2f}", "Ergebnis": "⏳ Läuft...",
-                },
+        check_alarm_value(g)
+        hz_g = "hz1" if "1. HZ" in str(g.get("markt", "")) else "hz2"
+        sp_key = f"{g['heim']} vs. {g['gast']}_{hz_g}"
+        if sp_key not in st.session_state["bereits_gesprochen_ids"]:
+            st.session_state["bereits_gesprochen_ids"].add(sp_key)
+            q_txt = quote_sprachlich(g["quote"])
+            play_alarm(
+                f"Achtung Tor-Alarm! {g['heim']} gegen {g['gast']}. {g['markt']} Tore. Quote {q_txt}."
             )
-            check_alarm_value(g)
-            try:
-                tg_tok = st.secrets.get("TG_TOKEN") or os.environ.get("TG_TOKEN", "")
-                tg_cid = st.secrets.get("TG_CHAT_ID") or os.environ.get("TG_CHAT_ID", "")
-                if tg_tok and tg_cid:
-                    requests.post(
-                        "https://telegram.org" + str(tg_tok) + "/sendMessage",
-                        json={
-                            "chat_id": tg_cid,
-                            "parse_mode": "HTML",
-                            "text": (
-                                f"🚨 <b>NEUER LIVE-ALARM (APP)</b> 🚨\n"
-                                f"🏆 {g['ln']} • {g['min']}. Min.\n"
-                                f"⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n"
-                                f"🔥 Druck: <b>{g['druck']}/100</b> (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)}) | 📈 Trend: <b>{g['trend']:+}%</b>\n"
-                                f"🎯 Tipp: <b>{g['markt']} Tore</b> | Quote: <b>{g['quote']:.2f}</b>"
-                            ),
-                        },
-                        timeout=5,
-                    )
-            except Exception:
-                pass
 
     
     col_al, col_bet = st.columns((3.0, 1))
