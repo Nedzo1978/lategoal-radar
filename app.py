@@ -671,16 +671,16 @@ with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Wo
         max_dom_diff = 100
         max_trend = 100
     else:
-        min_druck = int(cfg.get("min_druck", 82))
+        min_druck = int(cfg.get("min_druck", 73))
         min_dom_diff = int(cfg.get("min_dom_diff", 0))
-        max_dom_diff = int(cfg.get("max_dom_diff", 24))
-        max_trend = int(cfg.get("max_trend", 14))
-        min_quote = float(cfg.get("min_quote", 1.65))
+        max_dom_diff = int(cfg.get("max_dom_diff", 100))
+        max_trend = int(cfg.get("max_trend", 100))
+        min_quote = float(cfg.get("min_quote", 1.70))
         max_quote = float(cfg.get("max_quote", 2.25))
-        start_hz1 = int(cfg.get("start_hz1", 31))
-        stop_hz1 = int(cfg.get("stop_hz1", 38))
-        start_hz2 = int(cfg.get("start_hz2", 78))
-        stop_hz2 = int(cfg.get("stop_hz2", 84))
+        start_hz1 = int(cfg.get("start_hz1", 25))
+        stop_hz1 = int(cfg.get("stop_hz1", 40))
+        start_hz2 = int(cfg.get("start_hz2", 70))
+        stop_hz2 = int(cfg.get("stop_hz2", 85))
         nur_knapp = bool(cfg.get("nur_knapp", True))
 
     if profil == "🤖 Automatik (Wochentag / Wochenende)":
