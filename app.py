@@ -211,10 +211,17 @@ def play_alarm(text):
         b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
         mime = "audio/wav"
 
+    safe_txt = json.dumps(str(text))
     html(
         f'[[audio id="lategoal-voice" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
         f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
-        '[[script]](function(){var a=document.getElementById("lategoal-voice");if(a){a.volume=1.0;var p=a.play();if(p!==undefined){p.catch(function(){});}}})();[[/script]]'
+        f'[[script]](function(){{'
+        f'var a=document.getElementById("lategoal-voice");'
+        f'if(a){{a.volume=1.0;var p=a.play();if(p!==undefined){{p.catch(function(){{'
+        f'if("speechSynthesis" in window){{var u=new SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";u.rate=1.02;window.speechSynthesis.speak(u);}}'
+        f'}});}}}}'
+        f'else if("speechSynthesis" in window){{var u=new SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";u.rate=1.02;window.speechSynthesis.speak(u);}}'
+        f'}})();[[/script]]'
     )
 
 
