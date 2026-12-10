@@ -27,16 +27,16 @@ CSV_COLS = (
 
 DEFAULT_CFG = {
     "profil": "🎛️ Eigene Werte",
-    "min_druck": 76,
+    "min_druck": 73,
     "min_dom_diff": 0,
-    "max_dom_diff": 24,
-    "max_trend": 14,
+    "max_dom_diff": 100,
+    "max_trend": 100,
     "min_quote": 1.70,
-    "max_quote": 2.15,
-    "start_hz1": 28,
-    "stop_hz1": 36,
-    "start_hz2": 76,
-    "stop_hz2": 82,
+    "max_quote": 2.25,
+    "start_hz1": 25,
+    "stop_hz1": 40,
+    "start_hz2": 70,
+    "stop_hz2": 85,
     "nur_knapp": True,
     "risiko_pct": 5.0,
 }
@@ -337,11 +337,11 @@ def run_once(cfg, state_obj):
     if completed:
         append_archive(completed)
 
-    min_druck_eff = int(cfg.get("min_druck", 82))
-    start_hz1 = int(cfg.get("start_hz1", 31))
-    stop_hz1 = int(cfg.get("stop_hz1", 38))
-    start_hz2 = int(cfg.get("start_hz2", 78))
-    stop_hz2 = int(cfg.get("stop_hz2", 84))
+    min_druck_eff = int(cfg.get("min_druck", 73))
+    start_hz1 = int(cfg.get("start_hz1", 25))
+    stop_hz1 = int(cfg.get("stop_hz1", 40))
+    start_hz2 = int(cfg.get("start_hz2", 70))
+    stop_hz2 = int(cfg.get("stop_hz2", 85))
     nur_knapp = bool(cfg.get("nur_knapp", True))
 
     for g in analyzed:
@@ -384,7 +384,7 @@ def run_once(cfg, state_obj):
             and zeit_ok
             and dom_ok
             and g["druck"] >= min_druck_eff
-            and float(cfg.get("min_quote", 1.65)) <= quote <= float(cfg.get("max_quote", 2.25))
+            and float(cfg.get("min_quote", 1.70)) <= quote <= float(cfg.get("max_quote", 2.25))
         ):
             hz_tag = "HT1" if "1. HZ" in markt else "FT"
             log_key = f"{g['id']}_{hz_tag}"
