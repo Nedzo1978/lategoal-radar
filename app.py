@@ -5,6 +5,7 @@ import io
 from itertools import islice
 import json
 import math
+import os
 import re
 import struct
 import time
@@ -40,7 +41,51 @@ BLOCKED_LEAGUE_KEYWORDS = (
 
 
 def send_telegram(msg):
-    return
+    try:
+        tg_tok = st.secrets.get("TG_TOKEN") or os.environ.get("TG_TOKEN", "")
+        tg_cid = st.secrets.get("TG_CHAT_ID") or os.environ.get("TG_CHAT_ID", "")
+        if tg_tok and tg_cid:
+            tg_url = ".".join(("https://api", "telegram", "org")) + f"/bot{tg_tok}/sendMessage"
+            requests.post(
+                tg_url,
+                json={"chat_id": tg_cid, "text": msg, "parse_mode": "HTML"},
+                timeout=5,
+            )
+    except Exception:
+        pass
+
+
+def claim_and_log_alarm(g, log_entry):
+    try:
+        gh_tok = st.secrets.get("GH_TOKEN") or os.environ.get("GH_TOKEN", "")
+        if not gh_tok:
+            return True
+        headers = {"Authorization": f"Bearer {gh_tok}", "Accept": "application/vnd.github+json"}
+        r = requests.get(WORKER_STATE_URL, headers=headers, timeout=6)
+        state_obj, sha = ({"active_log": [], "sent_keys": [], "hist": {}}, None)
+        if r.status_code == 200:
+            d = r.json()
+            state_obj = json.loads(base64.b64decode(d["content"]).decode("utf-8"))
+            sha = d.get("sha")
+        hz_tag = "HT1" if "1. HZ" in g["markt"] else "FT"
+        log_key = f"{g['id']}_{hz_tag}"
+        sent_keys = state_obj.setdefault("sent_keys", [])
+        active_log = state_obj.setdefault("active_log", [])
+        if log_key in sent_keys or any(x.get("_key") == log_key for x in active_log):
+            return False
+        sent_keys.append(log_key)
+        state_obj["sent_keys"] = sent_keys[-200:]
+        active_log.append(log_entry)
+        payload = {
+            "message": f"App Sofort-Alarm: {g['heim']} vs {g['gast']}",
+            "content": base64.b64encode(json.dumps(state_obj, ensure_ascii=False).encode("utf-8")).decode("ascii"),
+        }
+        if sha:
+            payload["sha"] = sha
+        requests.put(WORKER_STATE_URL, headers=headers, json=payload, timeout=8)
+        return True
+    except Exception:
+        return True
 
 
 DEFAULT_CFG = {
@@ -738,6 +783,7 @@ if "goal_spoken" not in st.session_state:
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
+    jetzt_de = datetime.now(ZoneInfo("Europe/Berlin"))
     for g in aktive_alarme:
         check_alarm_value(g)
         hz_g = "hz1" if "1. HZ" in str(g.get("markt", "")) else "hz2"
@@ -748,6 +794,37 @@ if aktive_alarme:
             play_alarm(
                 f"Achtung Tor-Alarm! {g['heim']} gegen {g['gast']}. {g['markt']} Tore. Quote {q_txt}."
             )
+            hz_tag = "HT1" if "1. HZ" in g["markt"] else "FT"
+            log_key = f"{g['id']}_{hz_tag}"
+            tore_ges = g["th"] + g["tg"]
+            entry = {
+                "_key": log_key,
+                "_eid": g["id"],
+                "_tore": tore_ges,
+                "Datum": jetzt_de.strftime("%Y-%m-%d"),
+                "Uhrzeit": jetzt_de.strftime("%H:%M"),
+                "Profil": profil,
+                "Liga": g["ln"],
+                "Spiel": f"{g['heim']} vs. {g['gast']}",
+                "Stand": f"{g['th']}:{g['tg']}",
+                "Min.": f"{g['min']}'",
+                "Druck": f"{g['druck']}/100",
+                "Druck H/G": f"{g.get('druck_heim', 0)} : {g.get('druck_gast', 0)}",
+                "Trend": f"{g['trend']:+}%",
+                "Dominanz": g.get("dom_team", ""),
+                "Tipp": g["markt"],
+                "Quote": f"{g['quote']:.2f}",
+                "Ergebnis": "⏳ Läuft...",
+            }
+            if claim_and_log_alarm(g, entry):
+                st.session_state["alarm_log"].insert(0, entry)
+                send_telegram(
+                    f"🚨 <b>SOFORT-ALARM (APP + 24/7)</b> 🚨\n"
+                    f"🏆 {g['ln']} • {g['min']}. Min.\n"
+                    f"⚽ <b>{g['heim']} {g['th']}:{g['tg']} {g['gast']}</b>\n"
+                    f"🔥 Druck: <b>{g['druck']}/100</b> (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)}) | 📈 Trend: <b>{g['trend']:+}%</b>\n"
+                    f"🎯 Tipp: <b>{g['markt']} Tore</b> | Quote: <b>{g['quote']:.2f}</b>"
+                )
 
     
     col_al, col_bet = st.columns((3.0, 1))
