@@ -120,12 +120,9 @@ try:
         if _r_ws.status_code == 200:
         _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
         _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
-        _ws_init = "ws_seen" not in st.session_state
-        if _ws_init:
-            st.session_state["ws_seen"] = set()
         for _act in _ws_data.get("active_log", ()):
-            _sig = (_act.get("Spiel"), _act.get("Tipp"))
-            if _sig not in _bekannt:
+            if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
+                _act.setdefault("Ergebnis", "⏳ Läuft...")
                 st.session_state["alarm_log"].append(_act)
             if _ws_init:
                 st.session_state["ws_seen"].add(_sig)
@@ -224,9 +221,6 @@ def play_alarm(text):
         f'}})();[[/script]]'
     )
 
-
-if "ws_speak_queue" in st.session_state:
-    play_alarm(st.session_state.pop("ws_speak_queue"))
 
 
 html(
@@ -812,6 +806,29 @@ if "bereits_gesprochen_ids" not in st.session_state:
 
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
+
+_akt_keys = {(x.get("heim", "") + " vs. " + x.get("gast", ""), x.get("markt", "")) for x in aktive_alarme}
+for _r in st.session_state["alarm_log"]:
+    if str(_r.get("Ergebnis", "")).startswith("⏳") and (_r.get("Spiel", ""), _r.get("Tipp", "")) not in _akt_keys:
+        _parts = str(_r.get("Spiel", "Heim vs. Gast")).split(" vs. ")
+        _st = str(_r.get("Stand", "0:0")).split(":")
+        _dhg = str(_r.get("Druck H/G", "0 : 0")).split(":")
+        try:
+            aktive_alarme.append({
+                "heim": _parts[0].strip(),
+                "gast": _parts[1].strip() if len(_parts) > 1 else "",
+                "min": int(str(_r.get("Min.", "0")).replace("'", "") or 0),
+                "th": int(_st[0]) if len(_st) > 0 and _st[0].isdigit() else 0,
+                "tg": int(_st[1]) if len(_st) > 1 and _st[1].isdigit() else 0,
+                "markt": str(_r.get("Tipp", "")),
+                "quote": float(str(_r.get("Quote", "1.80")).replace(",", ".")),
+                "druck": int(str(_r.get("Druck", "75/100")).split("/")[0] or 75),
+                "druck_heim": int(_dhg[0].strip()) if len(_dhg) > 0 and _dhg[0].strip().isdigit() else 0,
+                "druck_gast": int(_dhg[1].strip()) if len(_dhg) > 1 and _dhg[1].strip().isdigit() else 0,
+                "trend": int(str(_r.get("Trend", "0")).replace("%", "").replace("+", "") or 0),
+            })
+        except Exception:
+            pass
 
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
