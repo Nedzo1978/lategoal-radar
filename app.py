@@ -564,8 +564,8 @@ def load_espn():
         if g["state"] == "in":
             sh_list = STAT_HISTORY.setdefault(g["id"], [])
             sh_list.append((now_ts, g["min"], g["basis"], g["hst"] + g["gst"], g["hs"] + g["gs"], g["hc"] + g["gc"]))
-            sh_list[:] = [x for x in sh_list if isinstance(x, (int, float)) and (now_ts - x) <= 1200]
-            old_s = [x for x in sh_list if 360 <= now_ts - x <= 780]
+            sh_list[:] = [x for x in sh_list if isinstance(x, tuple) and (now_ts - x[0]) <= 1200]
+            old_s = [x for x in sh_list if 360 <= now_ts - x[0] <= 780]
             if old_s:
                 _, old_min, old_basis, _, _, _ = old_s[-1]
                 mom_druck = min(int(((max(g["basis"] - old_basis, 0) / max(g["min"] - old_min, 3)) * 55 * g["faktor"]) + g["bonus"]), 100)
