@@ -119,10 +119,19 @@ try:
         )
         if _r_ws.status_code == 200:
             _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
-            _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
-            for _act in _ws_data.get("active_log", ()):
-                if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
-                    st.session_state["alarm_log"].append(_act)
+        _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
+        _ws_init = "ws_seen" not in st.session_state
+        if _ws_init:
+            st.session_state["ws_seen"] = set()
+        for _act in _ws_data.get("active_log", ()):
+            _sig = (_act.get("Spiel"), _act.get("Tipp"))
+            if _sig not in _bekannt:
+                st.session_state["alarm_log"].append(_act)
+            if _ws_init:
+                st.session_state["ws_seen"].add(_sig)
+            elif _sig not in st.session_state["ws_seen"]:
+                st.session_state["ws_seen"].add(_sig)
+                st.session_state["ws_speak_queue"] = _act
 except Exception:
     pass
 
