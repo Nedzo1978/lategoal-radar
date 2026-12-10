@@ -118,7 +118,7 @@ try:
             timeout=5,
         )
         if _r_ws.status_code == 200:
-            _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
+        _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
         _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
         _ws_init = "ws_seen" not in st.session_state
         if _ws_init:
@@ -131,7 +131,20 @@ try:
                 st.session_state["ws_seen"].add(_sig)
             elif _sig not in st.session_state["ws_seen"]:
                 st.session_state["ws_seen"].add(_sig)
-                st.session_state["ws_speak_queue"] = _act
+                st.session_state["ws_speak_queue"] = f"Neuer Alarm! {_act.get('Spiel', '')}. Tipp: {_act.get('Tipp', '')}. Quote {float(_act.get('Quote', 0) or 0):.2f}.".replace(".", ",")
+
+        _treffer_init = "ws_treffer_seen" not in st.session_state
+        if _treffer_init:
+            st.session_state["ws_treffer_seen"] = set()
+        for _row in st.session_state["alarm_log"]:
+            _erg = str(_row.get("Ergebnis", ""))
+            if _erg.startswith("✅"):
+                _tsig = (_row.get("Datum"), _row.get("Spiel"), _row.get("Tipp"))
+                if _treffer_init:
+                    st.session_state["ws_treffer_seen"].add(_tsig)
+                elif _tsig not in st.session_state["ws_treffer_seen"]:
+                    st.session_state["ws_treffer_seen"].add(_tsig)
+                    st.session_state["ws_speak_queue"] = f"Treffer! {_row.get('Spiel', '')}. {_row.get('Tipp', '')} hat gewonnen!"
 except Exception:
     pass
 
@@ -198,21 +211,16 @@ def play_alarm(text):
         b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
         mime = "audio/wav"
 
-    
-
     html(
         f'[[audio id="lategoal-voice" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
         f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
         '[[script]](function(){var a=document.getElementById("lategoal-voice");if(a){a.volume=1.0;var p=a.play();if(p!==undefined){p.catch(function(){});}}})();[[/script]]'
     )
 
+
 if "ws_speak_queue" in st.session_state:
-    _wsa = st.session_state.pop("ws_speak_queue")
-    try:
-        _wsq = quote_sprachlich(float(_wsa.get("Quote", 0) or 0))
-        play_alarm(f"Neuer Alarm! {_wsa.get('Spiel', '')}. Tipp: {_wsa.get('Tipp', '')}. Quote {_wsq}.")
-    except Exception:
-        pass
+    play_alarm(st.session_state.pop("ws_speak_queue"))
+
 
 html(
     "[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }"
