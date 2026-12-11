@@ -110,50 +110,26 @@ if "stat_history" not in st.session_state:
 
 STAT_HISTORY = st.session_state["stat_history"]
 st.session_state["alarm_log"] = load_archive_rows()
-
 try:
     _gh_tok = st.secrets.get("GH_TOKEN", "").strip()
-
     if _gh_tok:
         _r_ws = requests.get(
             WORKER_STATE_URL,
-            headers={
-                "Authorization": f"Bearer {_gh_tok}",
-                "Accept": "application/vnd.github+json"
-            },
+            headers={"Authorization": f"Bearer {_gh_tok}", "Accept": "application/vnd.github+json"},
             timeout=5,
         )
-
-        st.info(f"GitHub-Statuscode: {_r_ws.status_code}")
-
         if _r_ws.status_code == 200:
-            _ws_data = json.loads(
-                base64.b64decode(_r_ws.json()["content"]).decode("utf-8")
-            )
-
-            st.info(
-                f"Worker-Alarme in GitHub: {len(_ws_data.get('active_log', []))}"
-            )
-
-            _bekannt = {
-                (x.get("Spiel"), x.get("Tipp"))
-                for x in st.session_state["alarm_log"]
-            }
-
+            _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
+            _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
             for _act in _ws_data.get("active_log", ()):
                 if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
                     if not str(_act.get("Ergebnis", "")).strip():
                         _act["Ergebnis"] = "⏳ Läuft..."
                     st.session_state["alarm_log"].append(_act)
+except Exception:
+    pass
 
-    else:
-        st.warning("GH_TOKEN ist nicht vorhanden.")
-
-except Exception as e:
-    st.error(f"Worker-Status konnte nicht gelesen werden: {e}")
-
-
-
+if "saved_bankroll" not in st.session_state:
 
 if "saved_bankroll" not in st.session_state:
     st.session_state["saved_bankroll"] = load_bankroll(40.0)
@@ -210,27 +186,20 @@ def quote_sprachlich(q):
 def play_alarm(text):
     if not st.session_state.get("audio_aktiv", True):
         return
-
+    b64_audio = ""
+    mime = "audio/mp3"
     try:
         fp = io.BytesIO()
         gTTS(text=text, lang="de").write_to_fp(fp)
-        audio_data = fp.getvalue()
+        b64_audio = base64.b64encode(fp.getvalue()).decode("ascii")
+    except Exception:
+        b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
+        mime = "audio/wav"
 
-        if not audio_data:
-            raise ValueError("Keine Audiodaten erzeugt")
-
-        st.audio(
-            audio_data,
-            format="audio/mpeg",
-            autoplay=True
-        )
-
-    except Exception as e:
-        st.error(f"Sprachausgabe fehlgeschlagen: {e}")
-        st.audio(
-            make_beep_wav(),
-            format="audio/wav"
-        )
+    html(
+        f'[[audio controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
+        f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
+    )
 
 def num(v):
     try:
