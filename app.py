@@ -615,8 +615,7 @@ with c_aud1:
     if not st.session_state.get("audio_aktiv", False):
         if st.button("🔇 Audio aktivieren", use_container_width=True):
             st.session_state["audio_aktiv"] = True
-            st.session_state["audio_ping"] = True
-            st.rerun()
+            play_alarm("Sprachansage aktiviert.")
     else:
         if st.button("🔊 Audio aktiv (Klick zum Stummschalten)", use_container_width=True):
             st.session_state["audio_aktiv"] = False
@@ -916,7 +915,6 @@ if alle_ansagen:
     gesamt_txt = " ... ".join(alle_ansagen)
     st.session_state["last_spoken_txt"] = gesamt_txt
     play_alarm(gesamt_txt)
-    st.rerun()
 
 with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
     top_rows = []
