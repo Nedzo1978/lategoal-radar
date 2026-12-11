@@ -250,17 +250,15 @@ def calc_trend(eid, d, state):
     return (d - w[0]) if len(w) >= 2 else 0
 
 
-@st.cache_resource
-def get_global_mom_history():
-    return {}
 @st.cache_data(ttl=60)
 def fetch_espn_goal_mins(eid, total_goals):
     if not eid or total_goals <= 0:
         return ()
     try:
-        r = requests.get(f"{BASE_URL}/summary", params={"event": eid}, timeout=4)
+        r = requests.get(f"{BASE_URL}/all/summary", params={"event": eid}, timeout=4)
         if r.status_code != 200:
             return ()
+
         data = r.json()
         g_mins = []
         for ev in data.get("keyEvents", []):
