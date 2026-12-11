@@ -272,7 +272,7 @@ def fetch_espn_goal_mins(eid, total_goals):
                 m_num = re.findall(r"\d+", clk)
                 if m_num:
                     g_mins.append(max(1, min(95, int(m_num[0]))))
-        return tuple(sorted(set(g_mins)))
+        return tuple(sorted(set(g_mins))[:total_goals])
     except Exception:
         return ()
 
@@ -379,12 +379,14 @@ def render_momentum_chart(item):
     mg_now = y_g[-1] if y_g else 0
     avg_d = round(sum(max(a, b) for a, b in zip(y_h, y_g)) / max(len(y_h), 1))
 
+    goals_x = goals_x[: th + tg]
+    goals_y = goals_y[: th + tg]
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
         line=dict(color="#2998ff", width=2.2, shape="spline", smoothing=0.55),
         fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.14)",
-    ))
+
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
         line=dict(color="#ff4b4b", width=2.2, shape="spline", smoothing=0.55),
