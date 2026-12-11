@@ -129,7 +129,7 @@ try:
 except Exception:
     pass
 
-if "saved_bankroll" not in st.session_state:
+
 
 if "saved_bankroll" not in st.session_state:
     st.session_state["saved_bankroll"] = load_bankroll(40.0)
