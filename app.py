@@ -186,6 +186,7 @@ def quote_sprachlich(q):
 def play_alarm(text):
     if not st.session_state.get("audio_aktiv", True):
         return
+    st.session_state["speak_now"] = str(text)
     b64_audio = ""
     mime = "audio/mp3"
     try:
@@ -632,11 +633,9 @@ with c_aud2:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 
 st.info(get_api_status_line())
-if st.session_state.get("last_audio_html"):
-    html(st.session_state["last_audio_html"])
-    _aid = st.session_state.get("last_audio_id", "")
-    components.html(f'<script>var a=window.parent.document.getElementById("{_aid}");if(a){{a.volume=1.0;a.play().catch(function(){{}});}}</script>', height=0)
-
+if st.session_state.get("speak_now"):
+    _txt = json.dumps(st.session_state.pop("speak_now"))
+    components.html(f'<script>(function(){{var s=window.parent.speechSynthesis;if(s){{s.cancel();var u=new window.parent.SpeechSynthesisUtterance({_txt});u.lang="de-DE";u.rate=1.0;s.speak(u);}}}})();</script>', height=0)
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Worker)", expanded=False):
     cfg = st.session_state["saved_cfg"]
     b1, b2 = st.columns(2)
