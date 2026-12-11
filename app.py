@@ -120,9 +120,9 @@ try:
         )
         if _r_ws.status_code == 200:
             _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
-            _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
+            _bekannt = {(x.get("Datum"), x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
             for _act in _ws_data.get("active_log", ()):
-                if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
+                if (_act.get("Datum"), _act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
                     if not str(_act.get("Ergebnis", "")).strip():
                         _act["Ergebnis"] = "⏳ Läuft..."
                     st.session_state["alarm_log"].append(_act)
@@ -801,6 +801,34 @@ for _r in st.session_state["alarm_log"]:
                 "druck_gast": int(_dhg[1].strip()) if len(_dhg) > 1 and _dhg[1].strip().isdigit() else 0,
                 "trend": int(str(_r.get("Trend", "0")).replace("%", "").replace("+", "") or 0),
                 "dom_team": str(_r.get("Dominanz", "")),
+            })
+        except Exception:
+            pass
+_live_by_name = {f"{x.get('heim', '')} vs. {x.get('gast', '')}": x for x in games if x.get("state") == "in"}
+_akt_keys = {(f"{x.get('heim', '')} vs. {x.get('gast', '')}", x.get("markt", "")) for x in aktive_alarme}
+for _r in st.session_state["alarm_log"]:
+    _sp = str(_r.get("Spiel", ""))
+    _tp = str(_r.get("Tipp", ""))
+    _lg = _live_by_name.get(_sp)
+    if str(_r.get("Ergebnis", "")).startswith("⏳") and (_sp, _tp) not in _akt_keys and _lg:
+        if "1. HZ" in _tp and _lg.get("min", 0) >= 46:
+            continue
+        try:
+            aktive_alarme.append({
+                "id": str(_lg.get("id", "ws")),
+                "ln": str(_lg.get("ln", _r.get("Liga", ""))),
+                "heim": _lg.get("heim", ""),
+                "gast": _lg.get("gast", ""),
+                "min": int(_lg.get("min", 0)),
+                "th": int(_lg.get("th", 0)),
+                "tg": int(_lg.get("tg", 0)),
+                "markt": _tp,
+                "quote": float(str(_r.get("Quote", "1.80")).replace(",", ".")),
+                "druck": int(_lg.get("druck", 82)),
+                "druck_heim": int(_lg.get("druck_heim", 0)),
+                "druck_gast": int(_lg.get("druck_gast", 0)),
+                "trend": int(_lg.get("trend", 0)),
+                "dom_team": str(_lg.get("dom_team", "")),
             })
         except Exception:
             pass
