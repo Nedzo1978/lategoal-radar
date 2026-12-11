@@ -386,7 +386,7 @@ def render_momentum_chart(item):
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
         line=dict(color="#2998ff", width=2.2, shape="spline", smoothing=0.55),
         fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.14)",
-
+    ))
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
         line=dict(color="#ff4b4b", width=2.2, shape="spline", smoothing=0.55),
