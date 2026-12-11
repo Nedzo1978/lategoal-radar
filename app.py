@@ -196,7 +196,7 @@ def play_alarm(text):
         b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
         mime = "audio/wav"
 
-    st.session_state["last_audio_html"] = (
+    html(
         f'[[audio controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
         f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
     )
@@ -608,7 +608,7 @@ st.caption(
     "Automatische Live-Analyse & Tor-Alarm für 1. Halbzeit und Schlussphase • 24/7 Worker synchron"
 )
 if "audio_aktiv" not in st.session_state:
-    st.session_state["audio_aktiv"] = False
+    st.session_state["audio_aktiv"] = True
 
 c_aud1, c_aud2 = st.columns((1.5, 3.5))
 with c_aud1:
@@ -626,8 +626,6 @@ with c_aud2:
     else:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 st.info(get_api_status_line())
-if st.session_state.get("last_audio_html"):
-    html(st.session_state["last_audio_html"])
 
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Worker)", expanded=False):
     cfg = st.session_state["saved_cfg"]
@@ -862,6 +860,7 @@ else:
         f"📡 Scanner aktiv ({live_cnt} Live-Spiele geprüft) • Alarm-Fenster: {start_hz1}–{stop_hz1}' (1. HZ) & {start_hz2}–{stop_hz2}' (2. HZ) • Quote: {min_quote:.2f}–{max_quote:.2f}"
     )
     if c_inf2.button("🔊 Ansage testen", use_container_width=True):
+        st.session_state["audio_aktiv"] = True
         play_alarm("Test-Ansage. Sprachausgabe für LateGoal Radar ist aktiv!")
 
 alle_ansagen = []
