@@ -198,7 +198,7 @@ def play_alarm(text):
         st.audio(
             audio_data,
             format="audio/mpeg",
-            autoplay=True
+            autoplay=False
         )
 
     except Exception as e:
