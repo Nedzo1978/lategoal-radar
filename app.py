@@ -196,14 +196,20 @@ def play_alarm(text):
         b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
         mime = "audio/wav"
 
+    aid = f"voice_{int(time.time() * 1000)}"
     safe_txt = json.dumps(str(text))
+    html(
+        f'[[audio id="{aid}" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
+        f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
+    )
     components.html(
-        f'<audio id="v" autoplay playsinline><source src="data:{mime};base64,{b64_audio}" type="{mime}"></audio>'
         f'<script>(function(){{'
-        f'var a=document.getElementById("v");'
+        f'var doc=window.parent.document;'
+        f'var a=doc.getElementById("{aid}");'
         f'if(a){{a.volume=1.0;var p=a.play();if(p!==undefined){{p.catch(function(){{'
-        f'if(window.parent && window.parent.speechSynthesis){{var u=new SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";window.parent.speechSynthesis.speak(u);}}'
+        f'if(window.parent.speechSynthesis){{var u=new window.parent.SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";window.parent.speechSynthesis.speak(u);}}'
         f'}});}}}}'
+        f'else if(window.parent.speechSynthesis){{var u=new window.parent.SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";window.parent.speechSynthesis.speak(u);}}'
         f'}})();</script>',
         height=0,
     )
