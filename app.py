@@ -787,6 +787,8 @@ for _r in st.session_state["alarm_log"]:
         _dhg = str(_r.get("Druck H/G", "0 : 0")).split(":")
         try:
             aktive_alarme.append({
+                "id": str(_r.get("eid") or _r.get("_eid") or _r.get("Spiel", "ws")),
+                "ln": str(_r.get("Liga", "")),
                 "heim": _parts[0].strip(),
                 "gast": _parts[1].strip() if len(_parts) > 1 else "",
                 "min": int(str(_r.get("Min.", "0")).replace("'", "") or 0),
@@ -798,9 +800,11 @@ for _r in st.session_state["alarm_log"]:
                 "druck_heim": int(_dhg[0].strip()) if len(_dhg) > 0 and _dhg[0].strip().isdigit() else 0,
                 "druck_gast": int(_dhg[1].strip()) if len(_dhg) > 1 and _dhg[1].strip().isdigit() else 0,
                 "trend": int(str(_r.get("Trend", "0")).replace("%", "").replace("+", "") or 0),
+                "dom_team": str(_r.get("Dominanz", "")),
             })
         except Exception:
             pass
+
 
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
