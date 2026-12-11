@@ -28,7 +28,7 @@ from github_archive import (
 from api_boost import check_alarm_value, get_api_status_line, get_dynamic_leagues, get_sportmonks_boost
 
 st.set_page_config(page_title="LateGoal Radar 2.1", layout="wide")
-st_autorefresh(interval=60000, key="datarefresh")
+st_autorefresh(interval=60000, debounce=True, key="datarefresh")
 
 GITHUB_USER = "Nedzo1978"
 GITHUB_REPO = "lategoal-radar"
