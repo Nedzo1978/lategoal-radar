@@ -15,6 +15,7 @@ from gtts import gTTS
 import plotly.graph_objects as go
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 from streamlit_autorefresh import st_autorefresh
 from github_archive import (
     load_archive_rows,
@@ -183,6 +184,8 @@ def quote_sprachlich(q):
         return f"{e_txt} Komma null {_zahl_de(int(cent))}"
     return f"{e_txt} Komma {_zahl_de(int(cent))}"
 def play_alarm(text):
+    if not st.session_state.get("audio_aktiv", True):
+        return
     b64_audio = ""
     mime = "audio/mp3"
     try:
@@ -194,16 +197,15 @@ def play_alarm(text):
         mime = "audio/wav"
 
     safe_txt = json.dumps(str(text))
-    html(
-        f'[[audio id="lategoal-voice" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
-        f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
-        f'[[script]](function(){{'
-        f'var a=document.getElementById("lategoal-voice");'
+    components.html(
+        f'<audio id="v" autoplay playsinline><source src="data:{mime};base64,{b64_audio}" type="{mime}"></audio>'
+        f'<script>(function(){{'
+        f'var a=document.getElementById("v");'
         f'if(a){{a.volume=1.0;var p=a.play();if(p!==undefined){{p.catch(function(){{'
-        f'if("speechSynthesis" in window){{var u=new SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";u.rate=1.02;window.speechSynthesis.speak(u);}}'
+        f'if(window.parent && window.parent.speechSynthesis){{var u=new SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";window.parent.speechSynthesis.speak(u);}}'
         f'}});}}}}'
-        f'else if("speechSynthesis" in window){{var u=new SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";u.rate=1.02;window.speechSynthesis.speak(u);}}'
-        f'}})();[[/script]]'
+        f'}})();</script>',
+        height=0,
     )
 
 
