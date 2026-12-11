@@ -120,6 +120,7 @@ try:
         )
         if _r_ws.status_code == 200:
             _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
+            st.info(f"Worker-Alarme in GitHub: {len(_ws_data.get('active_log', []))}")
             _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
             for _act in _ws_data.get("active_log", ()):
                 if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
