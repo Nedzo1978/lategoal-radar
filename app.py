@@ -186,20 +186,27 @@ def quote_sprachlich(q):
 def play_alarm(text):
     if not st.session_state.get("audio_aktiv", True):
         return
-    b64_audio = ""
-    mime = "audio/mp3"
+
     try:
         fp = io.BytesIO()
         gTTS(text=text, lang="de").write_to_fp(fp)
-        b64_audio = base64.b64encode(fp.getvalue()).decode("ascii")
-    except Exception:
-        b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
-        mime = "audio/wav"
+        audio_data = fp.getvalue()
 
-    html(
-        f'[[audio controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
-        f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
-    )
+        if not audio_data:
+            raise ValueError("Keine Audiodaten erzeugt")
+
+        st.audio(
+            audio_data,
+            format="audio/mpeg",
+            autoplay=True
+        )
+
+    except Exception as e:
+        st.error(f"Sprachausgabe fehlgeschlagen: {e}")
+        st.audio(
+            make_beep_wav(),
+            format="audio/wav"
+        )
 
 def num(v):
     try:
