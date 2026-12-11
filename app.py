@@ -186,23 +186,14 @@ def quote_sprachlich(q):
 def play_alarm(text):
     if not st.session_state.get("audio_aktiv", True):
         return
-    st.session_state["speak_now"] = str(text)
-    b64_audio = ""
-    mime = "audio/mp3"
     try:
         fp = io.BytesIO()
         gTTS(text=text, lang="de").write_to_fp(fp)
-        b64_audio = base64.b64encode(fp.getvalue()).decode("ascii")
+        st.session_state["last_audio_bytes"] = fp.getvalue()
+        st.session_state["last_audio_mime"] = "audio/mp3"
     except Exception:
-        b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
-        mime = "audio/wav"
-
-    aid = f"voice_{int(time.time() * 1000)}"
-    st.session_state["last_audio_html"] = (
-        f'[[audio id="{aid}" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
-        f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
-    )
-    st.session_state["last_audio_id"] = aid
+        st.session_state["last_audio_bytes"] = make_beep_wav()
+        st.session_state["last_audio_mime"] = "audio/wav"
 
 def num(v):
     try:
@@ -633,9 +624,8 @@ with c_aud2:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 
 st.info(get_api_status_line())
-if st.session_state.get("speak_now"):
-    _txt = json.dumps(st.session_state.pop("speak_now"))
-    components.html(f'<script>(function(){{var s=window.parent.speechSynthesis;if(s){{s.cancel();var u=new window.parent.SpeechSynthesisUtterance({_txt});u.lang="de-DE";u.rate=1.0;s.speak(u);}}}})();</script>', height=0)
+if st.session_state.get("last_audio_bytes"):
+    st.audio(st.session_state["last_audio_bytes"], format=st.session_state["last_audio_mime"], autoplay=True)
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Worker)", expanded=False):
     cfg = st.session_state["saved_cfg"]
     b1, b2 = st.columns(2)
