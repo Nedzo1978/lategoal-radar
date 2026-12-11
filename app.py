@@ -186,14 +186,20 @@ def quote_sprachlich(q):
 def play_alarm(text):
     if not st.session_state.get("audio_aktiv", True):
         return
+    b64_audio = ""
+    mime = "audio/mp3"
     try:
         fp = io.BytesIO()
         gTTS(text=text, lang="de").write_to_fp(fp)
-        st.session_state["last_audio_bytes"] = fp.getvalue()
-        st.session_state["last_audio_mime"] = "audio/mp3"
+        b64_audio = base64.b64encode(fp.getvalue()).decode("ascii")
     except Exception:
-        st.session_state["last_audio_bytes"] = make_beep_wav()
-        st.session_state["last_audio_mime"] = "audio/wav"
+        b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
+        mime = "audio/wav"
+
+    st.session_state["last_audio_html"] = (
+        f'[[audio controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
+        f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
+    )
 
 def num(v):
     try:
@@ -624,8 +630,9 @@ with c_aud2:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 
 st.info(get_api_status_line())
-if st.session_state.get("last_audio_bytes"):
-    st.audio(st.session_state["last_audio_bytes"], format=st.session_state["last_audio_mime"], autoplay=True)
+if st.session_state.get("last_audio_html"):
+    html(st.session_state["last_audio_html"])
+
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Worker)", expanded=False):
     cfg = st.session_state["saved_cfg"]
     b1, b2 = st.columns(2)
