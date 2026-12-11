@@ -118,33 +118,17 @@ try:
             timeout=5,
         )
         if _r_ws.status_code == 200:
-        _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
-        _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
-        for _act in _ws_data.get("active_log", ()):
+            _ws_data = json.loads(base64.b64decode(_r_ws.json()["content"]).decode("utf-8"))
+            _bekannt = {(x.get("Spiel"), x.get("Tipp")) for x in st.session_state["alarm_log"]}
+            for _act in _ws_data.get("active_log", ()):
                 if (_act.get("Spiel"), _act.get("Tipp")) not in _bekannt:
                     if not str(_act.get("Ergebnis", "")).strip():
                         _act["Ergebnis"] = "⏳ Läuft..."
                     st.session_state["alarm_log"].append(_act)
-            if _ws_init:
-                st.session_state["ws_seen"].add(_sig)
-            elif _sig not in st.session_state["ws_seen"]:
-                st.session_state["ws_seen"].add(_sig)
-                st.session_state["ws_speak_queue"] = f"Neuer Alarm! {_act.get('Spiel', '')}. Tipp: {_act.get('Tipp', '')}. Quote {float(_act.get('Quote', 0) or 0):.2f}.".replace(".", ",")
-
-        _treffer_init = "ws_treffer_seen" not in st.session_state
-        if _treffer_init:
-            st.session_state["ws_treffer_seen"] = set()
-        for _row in st.session_state["alarm_log"]:
-            _erg = str(_row.get("Ergebnis", ""))
-            if _erg.startswith("✅"):
-                _tsig = (_row.get("Datum"), _row.get("Spiel"), _row.get("Tipp"))
-                if _treffer_init:
-                    st.session_state["ws_treffer_seen"].add(_tsig)
-                elif _tsig not in st.session_state["ws_treffer_seen"]:
-                    st.session_state["ws_treffer_seen"].add(_tsig)
-                    st.session_state["ws_speak_queue"] = f"Treffer! {_row.get('Spiel', '')}. {_row.get('Tipp', '')} hat gewonnen!"
 except Exception:
     pass
+
+if "saved_bankroll" not in st.session_state:
 
 if "saved_bankroll" not in st.session_state:
     st.session_state["saved_bankroll"] = load_bankroll(40.0)
