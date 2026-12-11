@@ -197,44 +197,11 @@ def play_alarm(text):
         mime = "audio/wav"
 
     aid = f"voice_{int(time.time() * 1000)}"
-    safe_txt = json.dumps(str(text))
-    html(
+    st.session_state["last_audio_html"] = (
         f'[[audio id="{aid}" controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
         f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
     )
-    components.html(
-        f'<script>(function(){{'
-        f'var doc=window.parent.document;'
-        f'var a=doc.getElementById("{aid}");'
-        f'if(a){{a.volume=1.0;var p=a.play();if(p!==undefined){{p.catch(function(){{'
-        f'if(window.parent.speechSynthesis){{var u=new window.parent.SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";window.parent.speechSynthesis.speak(u);}}'
-        f'}});}}}}'
-        f'else if(window.parent.speechSynthesis){{var u=new window.parent.SpeechSynthesisUtterance({safe_txt});u.lang="de-DE";window.parent.speechSynthesis.speak(u);}}'
-        f'}})();</script>',
-        height=0,
-    )
-
-
-
-html(
-    "[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }"
-    ".stApp { background-color: #0b0719; color: #fff; }"
-    '[data-testid="stExpander"] label, [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color: #ffffff !important; }'
-    '[data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p { color: #ffffff !important; }'
-    ".stButton > button, .stDownloadButton > button { background-color: #2a1b54 !important; color: #ffffff !important; border: 1px solid #7c4dff !important; }"
-    ".card { background-color: #161032; border: 1px solid #4c2a85; border-radius: 12px; padding: 20px; margin-bottom: 15px; }"
-    ".alarm-box { background-color: #0d3b26; border: 2px solid #00e676; border-radius: 10px; padding: 15px; text-align: center; color: #00e676; font-size: 20px; font-weight: bold; }"
-    ".alarm-card { background: linear-gradient(145deg, #0d3b26, #112a38); border: 2px solid #00e676; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0, 230, 118, 0.15); }"
-    ".alarm-card-top { display: flex; justify-content: space-between; font-size: 12px; color: #80cbc4; margin-bottom: 6px; font-weight: 600; }"
-    ".alarm-card-match { font-size: 16px; font-weight: 800; color: #ffffff; margin-bottom: 6px; }"
-    ".alarm-card-tip { background-color: rgba(0, 230, 118, 0.14); border: 1px solid rgba(0, 230, 118, 0.4); border-radius: 8px; padding: 6px 10px; color: #00e676; font-weight: 700; font-size: 14px; margin-bottom: 6px; }"
-    ".alarm-card-meta { font-size: 12px; color: #e0e0e0; display: flex; justify-content: space-between; }"
-    ".bet-box { background-color: #2b2310; border: 2px solid #ffd54f; border-radius: 10px; padding: 15px; text-align: center; }"
-    'div[data-baseweb="button-group"] { background-color: #131b22 !important; border: 1px solid #26323d !important; border-radius: 20px !important; padding: 3px !important; }'
-    'div[data-baseweb="button-group"] button { border-radius: 16px !important; font-size: 12px !important; font-weight: 600 !important; padding: 4px 14px !important; }'
-    'div[data-testid="stAppViewBlockContainer"], .stApp [data-stale="true"] { opacity: 1 !important; transition: none !important; }[[/style]]'
-)
-
+    st.session_state["last_audio_id"] = aid
 
 def num(v):
     try:
@@ -665,6 +632,10 @@ with c_aud2:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
 
 st.info(get_api_status_line())
+if st.session_state.get("last_audio_html"):
+    html(st.session_state["last_audio_html"])
+    _aid = st.session_state.get("last_audio_id", "")
+    components.html(f'<script>var a=window.parent.document.getElementById("{_aid}");if(a){{a.volume=1.0;a.play().catch(function(){{}});}}</script>', height=0)
 
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Worker)", expanded=False):
     cfg = st.session_state["saved_cfg"]
@@ -949,6 +920,7 @@ if alle_ansagen:
     gesamt_txt = " ... ".join(alle_ansagen)
     st.session_state["last_spoken_txt"] = gesamt_txt
     play_alarm(gesamt_txt)
+    st.rerun()
 
 with st.expander("🔥 Top-5 Live-Kandidaten (Vorschau)", expanded=False):
     top_rows = []
