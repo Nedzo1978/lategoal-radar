@@ -126,8 +126,8 @@ try:
                     if not str(_act.get("Ergebnis", "")).strip():
                         _act["Ergebnis"] = "⏳ Läuft..."
                     st.session_state["alarm_log"].append(_act)
-except Exception:
-    pass
+except Exception as e:
+    st.error(f"Worker-Status konnte nicht gelesen werden: {e}")
 
 
 
