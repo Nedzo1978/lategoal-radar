@@ -27,11 +27,11 @@ CSV_COLS = (
 
 DEFAULT_CFG = {
     "profil": "🎛️ Eigene Werte",
-    "min_druck": 73,
+    "min_druck": 82,
     "min_dom_diff": 0,
     "max_dom_diff": 100,
     "max_trend": 100,
-    "min_quote": 1.70,
+    "min_quote": 1.80,
     "max_quote": 2.25,
     "start_hz1": 25,
     "stop_hz1": 40,
