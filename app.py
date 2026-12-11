@@ -610,9 +610,9 @@ st.caption(
 if "audio_aktiv" not in st.session_state:
     st.session_state["audio_aktiv"] = False
 
-c_aud1, c_aud2 = st.columns((1.2, 2.8))
+c_aud1, c_aud2 = st.columns((1.5, 3.5))
 with c_aud1:
-    if not st.session_state.get("audio_aktiv", False):
+    if not st.session_state["audio_aktiv"]:
         if st.button("🔇 Audio aktivieren", use_container_width=True):
             st.session_state["audio_aktiv"] = True
             play_alarm("Sprachansage aktiviert.")
@@ -621,13 +621,10 @@ with c_aud1:
             st.session_state["audio_aktiv"] = False
             st.rerun()
 with c_aud2:
-    if st.session_state.get("audio_aktiv", False):
+    if st.session_state["audio_aktiv"]:
         st.success("Sprachansage scharfgeschaltet — Alarme sprechen automatisch!")
-        if st.session_state.pop("audio_ping", False):
-            play_alarm("Sprachansage aktiviert.")
     else:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
-
 st.info(get_api_status_line())
 if st.session_state.get("last_audio_html"):
     html(st.session_state["last_audio_html"])
