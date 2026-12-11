@@ -639,20 +639,23 @@ if "audio_aktiv" not in st.session_state:
 
 c_aud1, c_aud2 = st.columns((1.2, 2.8))
 with c_aud1:
-    if not st.session_state["audio_aktiv"]:
-        if st.button("🔇 Audio-Überwachung aktivieren", type="primary", use_container_width=True):
+    if not st.session_state.get("audio_aktiv", False):
+        if st.button("🔇 Audio aktivieren", use_container_width=True):
             st.session_state["audio_aktiv"] = True
-            play_alarm("Audio-Überwachung ist jetzt aktiv.")
+            st.session_state["audio_ping"] = True
             st.rerun()
     else:
         if st.button("🔊 Audio aktiv (Klick zum Stummschalten)", use_container_width=True):
             st.session_state["audio_aktiv"] = False
             st.rerun()
 with c_aud2:
-    if st.session_state["audio_aktiv"]:
+    if st.session_state.get("audio_aktiv", False):
         st.success("Sprachansage scharfgeschaltet — Alarme sprechen automatisch!")
+        if st.session_state.pop("audio_ping", False):
+            play_alarm("Sprachansage aktiviert.")
     else:
         st.warning("Einmal links klicken, damit der Browser Alarme automatisch vorliest.")
+
 st.info(get_api_status_line())
 
 with st.expander("⚙️ Alarm-Einstellungen & Bankroll anpassen (Live & 24/7 Worker)", expanded=False):
