@@ -253,6 +253,28 @@ def calc_trend(eid, d, state):
 @st.cache_resource
 def get_global_mom_history():
     return {}
+@st.cache_data(ttl=60)
+def fetch_espn_goal_mins(eid, total_goals):
+    if not eid or total_goals <= 0:
+        return ()
+    try:
+        r = requests.get(f"{BASE_URL}/summary", params={"event": eid}, timeout=4)
+        if r.status_code != 200:
+            return ()
+        data = r.json()
+        g_mins = []
+        for ev in data.get("keyEvents", []):
+            ev_txt = str(ev.get("text", "")).lower()
+            ev_type = str(ev.get("type", {}).get("text", "")).lower()
+            if "goal" in ev_type or "goal!" in ev_txt or "penalty - scored" in ev_txt:
+                clk = str(ev.get("clock", {}).get("displayValue", ""))
+                m_num = re.findall(r"\d+", clk)
+                if m_num:
+                    g_mins.append(max(1, min(95, int(m_num[0]))))
+        return tuple(sorted(set(g_mins)))
+    except Exception:
+        return ()
+
 def render_momentum_chart(item):
     eid = str(item.get("id", ""))
     cur_min = max(1, min(95, int(item.get("min", 1) or 1)))
@@ -261,6 +283,11 @@ def render_momentum_chart(item):
     th = int(item.get("th", 0) or 0)
     tg = int(item.get("tg", 0) or 0)
     tot_d = int(item.get("druck", 0) or 0)
+    if (th + tg) > 0 and eid:
+        gm = fetch_espn_goal_mins(eid, th + tg)
+        if gm:
+            st.session_state.setdefault("_goal_mins", {})[eid] = gm
+
 
     if item.get("state") == "pre":
         html(
