@@ -779,31 +779,8 @@ if "bereits_gesprochen_ids" not in st.session_state:
 if "goal_spoken" not in st.session_state:
     st.session_state["goal_spoken"] = set()
 
-_akt_keys = {(f"{x.get('heim', '')} vs. {x.get('gast', '')}", x.get("markt", "")) for x in aktive_alarme}
-for _r in st.session_state["alarm_log"]:
-    if str(_r.get("Ergebnis", "")).startswith("⏳") and (_r.get("Spiel", ""), _r.get("Tipp", "")) not in _akt_keys:
-        _parts = str(_r.get("Spiel", "Heim vs. Gast")).split(" vs. ")
-        _st = str(_r.get("Stand", "0:0")).split(":")
-        _dhg = str(_r.get("Druck H/G", "0 : 0")).split(":")
-        try:
-            aktive_alarme.append({
-                "id": str(_r.get("eid") or _r.get("_eid") or _r.get("Spiel", "ws")),
-                "ln": str(_r.get("Liga", "")),
-                "heim": _parts[0].strip(),
-                "gast": _parts[1].strip() if len(_parts) > 1 else "",
-                "min": int(str(_r.get("Min.", "0")).replace("'", "") or 0),
-                "th": int(_st[0]) if len(_st) > 0 and _st[0].strip().isdigit() else 0,
-                "tg": int(_st[1]) if len(_st) > 1 and _st[1].strip().isdigit() else 0,
-                "markt": str(_r.get("Tipp", "")),
-                "quote": float(str(_r.get("Quote", "1.80")).replace(",", ".")),
-                "druck": int(str(_r.get("Druck", "82/100")).split("/")[0] or 82),
-                "druck_heim": int(_dhg[0].strip()) if len(_dhg) > 0 and _dhg[0].strip().isdigit() else 0,
-                "druck_gast": int(_dhg[1].strip()) if len(_dhg) > 1 and _dhg[1].strip().isdigit() else 0,
-                "trend": int(str(_r.get("Trend", "0")).replace("%", "").replace("+", "") or 0),
-                "dom_team": str(_r.get("Dominanz", "")),
-            })
-        except Exception:
-            pass
+
+_jetzt_m = datetime.now(ZoneInfo("Europe/Berlin")).hour * 60 + datetime.now(ZoneInfo("Europe/Berlin")).minute
 _live_by_name = {f"{x.get('heim', '')} vs. {x.get('gast', '')}": x for x in games if x.get("state") == "in"}
 _akt_keys = {(f"{x.get('heim', '')} vs. {x.get('gast', '')}", x.get("markt", "")) for x in aktive_alarme}
 for _r in st.session_state["alarm_log"]:
@@ -811,8 +788,13 @@ for _r in st.session_state["alarm_log"]:
     _tp = str(_r.get("Tipp", ""))
     _lg = _live_by_name.get(_sp)
     if str(_r.get("Ergebnis", "")).startswith("⏳") and (_sp, _tp) not in _akt_keys and _lg:
-        if "1. HZ" in _tp and _lg.get("min", 0) >= 46:
-            continue
+        try:
+            _hh, _mm = (int(x) for x in str(_r.get("Uhrzeit", _r.get("Zeit", "00:00"))).split(":")[:2])
+            _alter = (_jetzt_m - (_hh * 60 + _mm)) % 1440
+            if _alter > 2:
+                continue
+        except Exception:
+            pass
         try:
             aktive_alarme.append({
                 "id": str(_lg.get("id", "ws")),
@@ -832,7 +814,6 @@ for _r in st.session_state["alarm_log"]:
             })
         except Exception:
             pass
-
 
 if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
