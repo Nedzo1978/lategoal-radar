@@ -398,7 +398,7 @@ def render_momentum_chart(item):
     goals_x = goals_x[: th + tg]
     goals_y = goals_y[: th + tg]
     fig = go.Figure()
-            fig = go.Figure()
+    
     fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
         line=dict(color="#2998ff", width=2.6, shape="spline", smoothing=0.95),
