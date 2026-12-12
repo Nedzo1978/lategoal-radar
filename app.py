@@ -366,11 +366,12 @@ def render_momentum_chart(item):
                 if is_goal:
                     imp_h, imp_g = (92.0, 6.0) if th >= tg else (6.0, 92.0)
                     cur_h, cur_g = imp_h, imp_g
-                else:
-                    imp_h = (68.0 * (0.6 + share_h)) if wave_h > 78 else (8.0 + (wave_h % 14) * share_h)
-                    imp_g = (68.0 * (1.6 - share_h)) if wave_g > 78 else (8.0 + (wave_g % 14) * (1.0 - share_h))
-                    cur_h = cur_h * 0.58 + imp_h * 0.42
-                    cur_g = cur_g * 0.58 + imp_g * 0.42
+                                else:
+                    imp_h = (10.0 + (wave_h / 100.0) * 44.0) * (0.55 + share_h)
+                    imp_g = (10.0 + (wave_g / 100.0) * 44.0) * (1.55 - share_h)
+                    cur_h = cur_h * 0.78 + imp_h * 0.22
+                    cur_g = cur_g * 0.78 + imp_g * 0.22
+
             vh = max(2, min(98, round(cur_h)))
             vg = max(2, min(98, round(cur_g)))
             if vh >= vg:
@@ -396,16 +397,17 @@ def render_momentum_chart(item):
     goals_x = goals_x[: th + tg]
     goals_y = goals_y[: th + tg]
     fig = go.Figure()
-    fig.add_trace(go.Scatter(
+        fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=2.2, shape="spline", smoothing=0.55),
-        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.14)",
+        line=dict(color="#2998ff", width=2.6, shape="spline", smoothing=0.95),
+        fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.22)",
     ))
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=2.2, shape="spline", smoothing=0.55),
-        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.14)",
+        line=dict(color="#ff4b4b", width=2.6, shape="spline", smoothing=0.95),
+        fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.22)",
     ))
+
     if goals_x:
         fig.add_trace(go.Scatter(
             x=goals_x, y=goals_y, mode="text", text=["⚽"] * len(goals_x),
