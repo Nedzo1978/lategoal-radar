@@ -194,10 +194,24 @@ def play_alarm(text):
         b64_audio = base64.b64encode(make_beep_wav()).decode("ascii")
         mime = "audio/wav"
 
+    jubel_html = ""
+    if any(w in str(text).lower() for w in ("treffer", "tor gefallen", "gewonnen")):
+        try:
+            with open("torjubel.mp3", "rb") as jf:
+                b64_jubel = base64.b64encode(jf.read()).decode("ascii")
+            jubel_html = (
+                f'[[audio autoplay playsinline style="display:none;"]]'
+                f'[[source src="data:audio/mp3;base64,{b64_jubel}" type="audio/mp3"]][[/audio]]'
+            )
+        except Exception:
+            pass
+
     html(
-        f'[[audio controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
+        jubel_html
+        + f'[[audio controls autoplay playsinline style="width:100%;margin-top:6px;"]]'
         f'[[source src="data:{mime};base64,{b64_audio}" type="{mime}"]][[/audio]]'
     )
+
 html(
     "[[style]]label, label p, .stRadio label p, .stCheckbox label p, .stSlider label p, .stSelectbox label p { color: #ffffff !important; font-weight: 600 !important; }"
     ".stApp { background-color: #0b0719; color: #fff; }"
