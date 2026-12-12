@@ -161,11 +161,14 @@ def sync_completed_alarms(alarm_log):
         return False
     raw, sha = _gh_get(ARCHIVE_FILE)
     existing = _parse_csv_lines(raw)
-    existing_sigs = {
-        (str(r.get("Datum", "")).strip(), str(r.get("Spiel", "")).strip(), str(r.get("Tipp", "")).strip())
+        existing_sigs = {
+        (
+            str(r.get("Datum", "")).strip(),
+            str(r.get("Spiel", "")).strip(),
+            str(r.get("Tipp", "")).replace(" Tore", "").strip(),
+        )
         for r in existing
     }
-
     to_add = []
     for item in alarm_log:
         erg = str(item.get("Ergebnis", ""))
@@ -174,8 +177,9 @@ def sync_completed_alarms(alarm_log):
         sig = (
             str(item.get("Datum", "")).strip(),
             str(item.get("Spiel", "")).strip(),
-            str(item.get("Tipp", "")).strip(),
+            str(item.get("Tipp", "")).replace(" Tore", "").strip(),
         )
+
         if sig not in existing_sigs:
             existing_sigs.add(sig)
             to_add.append(item)
