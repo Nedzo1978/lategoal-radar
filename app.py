@@ -367,10 +367,10 @@ def render_momentum_chart(item):
                     imp_h, imp_g = (92.0, 6.0) if th >= tg else (6.0, 92.0)
                     cur_h, cur_g = imp_h, imp_g
                 else:
-                    imp_h = (10.0 + (wave_h / 100.0) * 44.0) * (0.55 + share_h)
-                    imp_g = (10.0 + (wave_g / 100.0) * 44.0) * (1.55 - share_h)
-                    cur_h = cur_h * 0.78 + imp_h * 0.22
-                    cur_g = cur_g * 0.78 + imp_g * 0.22
+                    imp_h = 6.0 + 10.0 * share_h
+                    imp_g = 6.0 + 10.0 * (1.0 - share_h)
+                    cur_h = cur_h * 0.85 + imp_h * 0.15
+                    cur_g = cur_g * 0.85 + imp_g * 0.15
 
 
             vh = max(2, min(98, round(cur_h)))
