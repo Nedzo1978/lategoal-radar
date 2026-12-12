@@ -360,7 +360,7 @@ def render_momentum_chart(item):
                 cur_h = imp_h if is_goal and imp_h >= imp_g else (cur_h * 0.45 + imp_h * 0.55)
                 cur_g = imp_g if is_goal and imp_g > imp_h else (cur_g * 0.45 + imp_g * 0.55)
             else:
-                is_goal = any(abs(m - gm) <= 1 for gm in espn_goals)
+                is_goal = any(m == gm for gm in espn_goals)
                 wave_h = (seed_val + m * 29) % 100
                 wave_g = (seed_val + m * 43 + 17) % 100
                 if is_goal:
@@ -401,12 +401,12 @@ def render_momentum_chart(item):
     
     fig.add_trace(go.Scatter(
         x=mins, y=y_h, mode="lines", name=f"🔵 {h_name}",
-        line=dict(color="#2998ff", width=2.6, shape="spline", smoothing=0.95),
+        line=dict(color="#2998ff", width=2.6, shape="spline", smoothing=0.75),
         fill="tozeroy", fillcolor="rgba(41, 152, 255, 0.22)",
     ))
     fig.add_trace(go.Scatter(
         x=mins, y=y_g, mode="lines", name=f"🔴 {g_name}",
-        line=dict(color="#ff4b4b", width=2.6, shape="spline", smoothing=0.95),
+        line=dict(color="#ff4b4b", width=2.6, shape="spline", smoothing=0.75),
         fill="tozeroy", fillcolor="rgba(255, 75, 75, 0.22)",
     ))
 
