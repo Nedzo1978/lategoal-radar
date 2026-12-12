@@ -361,11 +361,14 @@ def render_momentum_chart(item):
                 cur_g = imp_g if is_goal and imp_g > imp_h else (cur_g * 0.45 + imp_g * 0.55)
             else:
                 is_goal = any(m == gm for gm in espn_goals)
-                wave_h = (seed_val + m * 29) % 100
-                wave_g = (seed_val + m * 43 + 17) % 100
+                pre_dists = [gm - m for gm in espn_goals if 0 < (gm - m) <= 5]
                 if is_goal:
                     imp_h, imp_g = (92.0, 6.0) if th >= tg else (6.0, 92.0)
                     cur_h, cur_g = imp_h, imp_g
+                elif pre_dists:
+                    step = 6 - min(pre_dists)
+                    ramp = 28.0 + step * 11.0
+                    cur_h, cur_g = (ramp, 6.0) if th >= tg else (6.0, ramp)
                 else:
                     imp_h = 6.0 + 10.0 * share_h
                     imp_g = 6.0 + 10.0 * (1.0 - share_h)
