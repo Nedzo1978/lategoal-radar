@@ -486,6 +486,9 @@ def analyze(ev):
     comps_tuple = tuple(comp["competitors"])
     ch, ca = comps_tuple[0], comps_tuple[-1]
     lc = ev.get("_liga_slug") or ev.get("league", {}).get("slug") or "all"
+    ln_check = str(ev.get("_liga_label") or "").lower()
+    if lc == "all" and ("japan" in ln_check or "j1" in ln_check or "j.league" in ln_check):
+        lc = "jpn.1"
     det, state = ev["status"]["type"]["shortDetail"], ev["status"]["type"]["state"]
     det_clean = str(det).replace("'", "").strip()
     if "+" in det_clean:
@@ -552,10 +555,13 @@ def load_espn():
         (now_de - timedelta(days=1)).strftime("%Y%m%d"),
     )
 
-    def fetch_board(params):
+        def fetch_board(params):
         code, d_str, label = params
         try:
-            url = f"{BASE_URL}/{code}/scoreboard" if code == "jpn.1" else f"{BASE_URL}/{code}/scoreboard?dates={d_str}"
+            if code.startswith("jpn."):
+                url = f"{BASE_URL}/{code}/scoreboard?limit=100"
+            else:
+                url = f"{BASE_URL}/{code}/scoreboard?dates={d_str}&limit=100"
             r = requests.get(url, timeout=8).json()
 
             board_lg = next(iter(r.get("leagues", ())), {})
@@ -580,7 +586,27 @@ def load_espn():
     @st.cache_data(ttl=35, show_spinner=False)
     def fetch_all_analyzed(dates_tuple):
         seen_l, evs_l, discovered_slugs = set(), [], {}
-        for d_str in dates_tuple:
+
+        from datetime import datetime, timedelta, timezone
+        jp_date = datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d")
+        all_dates = tuple(dict.fromkeys(list(dates_tuple) + [jp_date]))
+
+        jp_leagues = {
+            "jpn.1": "Japanese J1 League",
+            "jpn.2": "Japanese J2 League",
+            "jpn.3": "Japanese J3 League",
+            "jpn.cup": "Japanese Emperor's Cup",
+            "jpn.league_cup": "J.League Cup"
+        }
+        for jp_slug, jp_name in jp_leagues.items():
+            evs_jp, _ = fetch_board((jp_slug, jp_date, jp_name))
+            for e in evs_jp:
+                eid = e.get("id")
+                if eid and eid not in seen_l:
+                    seen_l.add(eid)
+                    evs_l.append(e)
+
+        for d_str in all_dates:
             evs_all, lgs_all = fetch_board(("all", d_str, "🌍 Weltweit"))
             for e in evs_all:
                 eid = e.get("id")
@@ -590,11 +616,10 @@ def load_espn():
             for lg in lgs_all:
                 slug = (lg.get("slug") or "").strip()
                 lname = (lg.get("name") or lg.get("shortName") or slug).strip()
-                if slug and slug != "all" and not any(k in lname.lower() for k in BLOCKED_LEAGUE_KEYWORDS):
+                if slug and slug != "all" and slug not in jp_leagues and not any(k in lname.lower() for k in BLOCKED_LEAGUE_KEYWORDS):
                     discovered_slugs[slug] = lname
-        discovered_slugs.setdefault("jpn.1", "Japanese J1 League")
 
-        tasks = [(slug, d_str, lname) for slug, lname in discovered_slugs.items() for d_str in dates_tuple]
+        tasks = [(slug, d_str, lname) for slug, lname in discovered_slugs.items() for d_str in all_dates]
         with ThreadPoolExecutor(max_workers=12) as ex:
             for batch_evs, _ in ex.map(fetch_board, tasks):
                 for e in batch_evs:
@@ -606,12 +631,16 @@ def load_espn():
         evs_l = [
             e for e in evs_l
             if (e.get("status") or {}).get("type", {}).get("state") in ("in", "pre")
-            or (e.get("date", "")[:10].replace("-", "") == dates_tuple[0])
+            or (e.get("date", "")[:10].replace("-", "") in all_dates)
         ]
         order_l = {"in": 0, "pre": 1, "post": 2}
-        evs_l.sort(key=lambda e: order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
+        evs_l.sort(key=lambda e: (
+            order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3),
+            0 if str(e.get("_liga_slug", "")).startswith("jpn.") else 1
+        ))
         with ThreadPoolExecutor(max_workers=12) as ex:
-            return list(ex.map(analyze, tuple(evs_l[:260])))
+            return list(ex.map(analyze, tuple(evs_l[:450])))
+
 
     analyzed = fetch_all_analyzed(dates_to_check)
     order = {"in": 0, "pre": 1, "post": 2}
