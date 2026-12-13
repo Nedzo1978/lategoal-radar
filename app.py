@@ -640,6 +640,8 @@ def load_espn():
 
 
     analyzed = fetch_all_analyzed(dates_to_check)
+    if not analyzed:
+        fetch_all_analyzed.clear()
     order = {"in": 0, "pre": 1, "post": 2}
     now_ts = time.time()
     for g in analyzed:
