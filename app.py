@@ -608,7 +608,7 @@ def load_espn():
         order_l = {"in": 0, "pre": 1, "post": 2}
         evs_l.sort(key=lambda e: order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
         with ThreadPoolExecutor(max_workers=12) as ex:
-            return list(ex.map(analyze, tuple(evs_l[:220])))
+            return list(ex.map(analyze, tuple(evs_l[:260])))
 
     analyzed = fetch_all_analyzed(dates_to_check)
     order = {"in": 0, "pre": 1, "post": 2}
