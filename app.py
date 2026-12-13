@@ -872,6 +872,7 @@ if aktive_alarme:
     wetteinsatz = round(bankroll * (risiko_pct / 100), 2)
     top_a = aktive_alarme[0]
     jetzt_de = datetime.now(ZoneInfo("Europe/Berlin"))
+    neue_live_ansagen = []
     for g in aktive_alarme:
         check_alarm_value(g)
         hz_g = "hz1" if "1. HZ" in str(g.get("markt", "")) else "hz2"
@@ -879,10 +880,11 @@ if aktive_alarme:
         if sp_key not in st.session_state["bereits_gesprochen_ids"]:
             st.session_state["bereits_gesprochen_ids"].add(sp_key)
             q_txt = quote_sprachlich(g["quote"])
-            play_alarm(
-                f"Achtung Tor-Alarm! {g['heim']} gegen {g['gast']}. {g['markt']} Tore. Quote {q_txt}."
+            neue_live_ansagen.append(
+                f"{g['heim']} gegen {g['gast']}, {g['markt']} Tore, Quote {q_txt}."
             )
             hz_tag = "HT1" if "1. HZ" in g["markt"] else "FT"
+
             log_key = f"{g['id']}_{hz_tag}"
             tore_ges = g["th"] + g["tg"]
             entry = {
@@ -913,9 +915,11 @@ if aktive_alarme:
                     f"🔥 Druck: <b>{g['druck']}/100</b> (🏠 {g.get('druck_heim', 0)} | ✈️ {g.get('druck_gast', 0)}) | 📈 Trend: <b>{g['trend']:+}%</b>\n"
                     f"🎯 Tipp: <b>{g['markt']} Tore</b> | Quote: <b>{g['quote']:.2f}</b>"
                 )
+    if neue_live_ansagen:
+        play_alarm("Achtung Tor-Alarm! " + " Nächstes Spiel: ".join(neue_live_ansagen))
 
-    
     col_al, col_bet = st.columns((3.0, 1))
+
     with col_al:
         html(
             f"<div class='alarm-box'>🚨 TOR-ALARM ({len(aktive_alarme)} {'SPIEL' if len(aktive_alarme) == 1 else 'SPIELE'}) • JETZT HANDELN!</div>"
