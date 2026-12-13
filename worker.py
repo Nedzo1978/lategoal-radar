@@ -47,7 +47,7 @@ EXTRA_LEAGUES = (
     "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1",
     "esp.1", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
-    "chn.1", "bra.1", "usa.1", "uzb.1", "all",
+    "chn.1", "bra.1", "usa.1", "uzb.1", "all","jpn.1",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa", "uefa.europa.conf",
 )
 
