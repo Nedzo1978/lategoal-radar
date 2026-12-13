@@ -596,7 +596,7 @@ def load_espn():
             "jpn.2": "Japanese J2 League",
             "jpn.3": "Japanese J3 League",
             "jpn.cup": "Japanese Emperor's Cup",
-            "jpn.league_cup": "J.League Cup"
+            "jpn.league_cup": "J.League Cup",
             "idn.1": "Indonesian Super League",
         }
         for jp_slug, jp_name in jp_leagues.items():
