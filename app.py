@@ -555,7 +555,7 @@ def load_espn():
         (now_de - timedelta(days=1)).strftime("%Y%m%d"),
     )
 
-        def fetch_board(params):
+    def fetch_board(params):
         code, d_str, label = params
         try:
             if code.startswith("jpn."):
