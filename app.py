@@ -558,7 +558,7 @@ def load_espn():
     def fetch_board(params):
         code, d_str, label = params
         try:
-            if d_str == "LIVE" or code.startswith(("jpn.", "aus.", "idn.")):
+            if d_str == "LIVE" or code.startswith(("jpn.", "aus.", "idn.",)):
                 url = f"{BASE_URL}/{code}/scoreboard?limit=500"
             else:
                 url = f"{BASE_URL}/{code}/scoreboard?dates={d_str}&limit=500"
@@ -595,6 +595,7 @@ def load_espn():
             "jpn.1": "Japanese J1 League",
             "jpn.2": "Japanese J2 League",
             "jpn.3": "Japanese J3 League",
+            "idn.1": "Indonesian Super League",
         }
         for jp_slug, jp_name in jp_leagues.items():
             evs_jp, _ = fetch_board((jp_slug, jp_date, jp_name))
