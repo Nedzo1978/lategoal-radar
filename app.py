@@ -566,11 +566,11 @@ def load_espn():
                     or board_name
                 )
                 ev["_liga_label"] = (
-                ev["_liga_slug"] = code    
                     real_lg.strip()
                     if (real_lg and real_lg.strip().lower() not in ("all", "international", "weltweit / pokale", "soccer"))
                     else label
                 )
+                ev["_liga_slug"] = code
             return evs, r.get("leagues", ())
         except Exception:
             return (), ()
