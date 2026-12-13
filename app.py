@@ -591,7 +591,8 @@ def load_espn():
                 slug = (lg.get("slug") or "").strip()
                 lname = (lg.get("name") or lg.get("shortName") or slug).strip()
                 if slug and slug != "all" and not any(k in lname.lower() for k in BLOCKED_LEAGUE_KEYWORDS):
-                    discovered_slugs.setdefault("jpn.1", "Japanese J1 League")
+                    discovered_slugs[slug] = lname
+        discovered_slugs.setdefault("jpn.1", "Japanese J1 League")
 
         tasks = [(slug, d_str, lname) for slug, lname in discovered_slugs.items() for d_str in dates_tuple]
         with ThreadPoolExecutor(max_workers=12) as ex:
