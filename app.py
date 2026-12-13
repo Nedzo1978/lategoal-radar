@@ -485,7 +485,7 @@ def analyze(ev):
     comp = next(iter(ev["competitions"]))
     comps_tuple = tuple(comp["competitors"])
     ch, ca = comps_tuple[0], comps_tuple[-1]
-    lc = ev.get("league", {}).get("slug") or "all"
+    lc = ev.get("_liga_slug") or ev.get("league", {}).get("slug") or "all"
     det, state = ev["status"]["type"]["shortDetail"], ev["status"]["type"]["state"]
     det_clean = str(det).replace("'", "").strip()
     if "+" in det_clean:
@@ -566,6 +566,7 @@ def load_espn():
                     or board_name
                 )
                 ev["_liga_label"] = (
+                ev["_liga_slug"] = code    
                     real_lg.strip()
                     if (real_lg and real_lg.strip().lower() not in ("all", "international", "weltweit / pokale", "soccer"))
                     else label
@@ -607,7 +608,7 @@ def load_espn():
         order_l = {"in": 0, "pre": 1, "post": 2}
         evs_l.sort(key=lambda e: order_l.get((e.get("status") or {}).get("type", {}).get("state", ""), 3))
         with ThreadPoolExecutor(max_workers=12) as ex:
-            return list(ex.map(analyze, tuple(evs_l[:140])))
+            return list(ex.map(analyze, tuple(evs_l[:220])))
 
     analyzed = fetch_all_analyzed(dates_to_check)
     order = {"in": 0, "pre": 1, "post": 2}
