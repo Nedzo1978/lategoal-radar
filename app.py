@@ -558,10 +558,10 @@ def load_espn():
     def fetch_board(params):
         code, d_str, label = params
         try:
-            if code.startswith("jpn."):
-                url = f"{BASE_URL}/{code}/scoreboard?limit=100"
+            if d_str == "LIVE" or code.startswith(("jpn.", "aus.", "kor.", "chn.")):
+                url = f"{BASE_URL}/{code}/scoreboard?limit=500"
             else:
-                url = f"{BASE_URL}/{code}/scoreboard?dates={d_str}&limit=100"
+                url = f"{BASE_URL}/{code}/scoreboard?dates={d_str}&limit=500"
             r = requests.get(url, timeout=8).json()
 
             board_lg = next(iter(r.get("leagues", ())), {})
@@ -589,7 +589,7 @@ def load_espn():
 
         from datetime import datetime, timedelta, timezone
         jp_date = datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d")
-        all_dates = tuple(dict.fromkeys(list(dates_tuple) + [jp_date]))
+        all_dates = tuple(dict.fromkeys(["LIVE"] + list(dates_tuple) + [jp_date]))
 
         jp_leagues = {
             "jpn.1": "Japanese J1 League",
