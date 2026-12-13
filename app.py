@@ -978,7 +978,7 @@ else:
     )
     if c_inf2.button("🔊 Ansage testen", use_container_width=True):
         st.session_state["audio_aktiv"] = True
-        play_alarm("Treffer! Test-Ansage für LateGoal Radar ist aktiv!")
+        play_alarm( Test-Ansage für LateGoal Radar ist aktiv!")
 
 alle_ansagen = []
 
