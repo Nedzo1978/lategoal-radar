@@ -552,10 +552,12 @@ def load_espn():
         (now_de - timedelta(days=1)).strftime("%Y%m%d"),
     )
 
-    def fetch_board(params):
+        def fetch_board(params):
         code, d_str, label = params
         try:
-            r = requests.get(f"{BASE_URL}/{code}/scoreboard?dates={d_str}", timeout=8).json()
+            url = f"{BASE_URL}/{code}/scoreboard" if code == "jpn.1" else f"{BASE_URL}/{code}/scoreboard?dates={d_str}"
+            r = requests.get(url, timeout=8).json()
+
             board_lg = next(iter(r.get("leagues", ())), {})
             board_name = (board_lg.get("name") or board_lg.get("shortName") or "").strip()
             evs = r.get("events", ())
