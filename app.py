@@ -552,7 +552,7 @@ def load_espn():
         (now_de - timedelta(days=1)).strftime("%Y%m%d"),
     )
 
-        def fetch_board(params):
+    def fetch_board(params):
         code, d_str, label = params
         try:
             url = f"{BASE_URL}/{code}/scoreboard" if code == "jpn.1" else f"{BASE_URL}/{code}/scoreboard?dates={d_str}"
