@@ -611,6 +611,9 @@ def load_espn():
             evs_all, lgs_all = fetch_board(("all", d_str, "🌍 Weltweit"))
             for e in evs_all:
                 eid = e.get("id")
+                elname = str(e.get("_liga_label") or e.get("league", {}).get("name") or "").lower()
+                if any(k in elname for k in BLOCKED_LEAGUE_KEYWORDS):
+                    continue
                 if eid and eid not in seen_l:
                     seen_l.add(eid)
                     evs_l.append(e)
