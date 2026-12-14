@@ -40,7 +40,8 @@ BLOCKED_LEAGUE_KEYWORDS = (
     "argentine", "liga profesional", "u17", "u18", "u19", "u20", "u21", "u23", "women",
     "championship", "a-league", "ligue 2", "greek super league",
     "brazil", "brasileir", "colomb", "peruvian", "ecuador", "uruguay",
-    "paraguay", "boliv", "venezuel", "conmebol", "libertadores", "sudamericana"
+    "paraguay", "boliv", "venezuel", "conmebol", "libertadores", "sudamericana",
+    "mexic", "liga mx"
 )
 
 
