@@ -370,7 +370,10 @@ def run_once(cfg, state_obj):
             prev_dt = max((prev_w[-1]["t"] - prev_w[0]["t"]) / 60.0, 2.0)
             prev_druck = min(int(((max(prev_w[-1]["b"] - prev_w[0]["b"], 0.0) / prev_dt) * 55 * g["faktor"]) + g["bonus"]), 100)
             trend, trend_valid = mom_druck - prev_druck, True
-
+            
+        if any(k in str(g.get("ln", "")).lower() for k in BLOCKED_LEAGUE_KEYWORDS):
+            continue
+            
         tore_ges = g["th"] + g["tg"]
         diff_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
         is_1h = g["min"] <= 45 and "2h" not in det_low
