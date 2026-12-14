@@ -44,17 +44,21 @@ DEFAULT_CFG = {
 EXTRA_LEAGUES = (
     "ger.1", "ger.2", "ger.3", "ger.dfb_pokal", "aut.1", "sui.1",
     "esp.copa_del_rey", "ita.coppa_italia", "eng.5", "por.1", "eng.1",
-    "eng.2", "eng.fa", "sco.tennents", "sco.1", "ita.1",
+    "eng.fa", "sco.tennents", "sco.1", "ita.1",
     "esp.1", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
-    "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1", "aus.1",
-    "chn.1", "bra.1", "usa.1", "uzb.1", "all","jpn.1",
+    "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1",
+    "chn.1", "bra.1", "usa.1", "uzb.1", "all", "jpn.1",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa", "uefa.europa.conf",
 )
 
 BLOCKED_LEAGUE_KEYWORDS = (
     "laliga 2", "segunda", "serie b", "chilean", "primera división",
-    "argentine", "liga profesional", "u17", "u18", "u19", "u20", "u21", "u23", "women"
+    "argentine", "liga profesional", "u17", "u18", "u19", "u20", "u21", "u23", "women",
+    "championship", "a-league", "ligue 2", "greek super league",
+    "brazil", "brasileir", "colomb", "peruvian", "ecuador", "uruguay",
+    "paraguay", "boliv", "venezuel", "conmebol", "libertadores", "sudamericana"
 )
+
 
 
 def gh_headers():
@@ -369,20 +373,22 @@ def run_once(cfg, state_obj):
         tore_ges = g["th"] + g["tg"]
         diff_ok = (abs(g["th"] - g["tg"]) <= 1) if nur_knapp else True
         is_1h = g["min"] <= 45 and "2h" not in det_low
-        if is_1h:
-            stand_ok = (tore_ges <= 1) and diff_ok
+        if g["min"] <= 45:
+            stand_ok = (tore_ges == 0)
             zeit_ok = start_hz1 <= g["min"] <= stop_hz1
         else:
-            stand_ok = (1 <= tore_ges <= 3) and diff_ok
+            stand_ok = (tore_ges <= 2) and diff_ok
             zeit_ok = start_hz2 <= g["min"] <= stop_hz2
 
         quote, markt = get_live_odds(g["min"], tore_ges, g["state"])
         dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= int(cfg.get("min_dom_diff", 0))
+        red_ok = ("🟥" not in str(g.get("dom_team", ""))) and (g.get("red_h", 0) + g.get("red_a", 0) == 0)
 
         if (
             stand_ok
             and zeit_ok
             and dom_ok
+            and red_ok
             and g["druck"] >= min_druck_eff
             and float(cfg.get("min_quote", 1.70)) <= quote <= float(cfg.get("max_quote", 2.25))
         ):
