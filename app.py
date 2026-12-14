@@ -643,7 +643,11 @@ def load_espn():
             0 if str(e.get("_liga_slug", "")).startswith("jpn.") else 1
         ))
         with ThreadPoolExecutor(max_workers=12) as ex:
-            return list(ex.map(analyze, tuple(evs_l[:450])))
+            res = list(ex.map(analyze, tuple(evs_l[:260])))
+         return [
+            x for x in res
+            if x and not any(k in str(x.get("ln", "")).lower() for k in BLOCKED_LEAGUE_KEYWORDS)
+        ]
 
 
     analyzed = fetch_all_analyzed(dates_to_check)
