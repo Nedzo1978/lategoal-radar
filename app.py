@@ -37,7 +37,10 @@ BASE_URL = ".".join(("https://site", "api", "espn", "com")) + "/apis/site/v2/spo
 
 BLOCKED_LEAGUE_KEYWORDS = (
     "laliga 2", "segunda", "serie b", "chilean", "primera división",
-    "argentine", "liga profesional", "u17", "u18", "u19", "u20", "u21", "u23", "women"
+    "argentine", "liga profesional", "u17", "u18", "u19", "u20", "u21", "u23", "women",
+    "championship", "a-league", "ligue 2", "greek super league",
+    "brazil", "brasileir", "colomb", "peruvian", "ecuador", "uruguay",
+    "paraguay", "boliv", "venezuel", "conmebol", "libertadores", "sudamericana"
 )
 
 
@@ -850,11 +853,14 @@ for g in games:
         im_fenster = start_hz2 <= g["min"] <= stop_hz2
     if not (stand_ok and im_fenster):
         continue
+    tore_g = g["th"] + g["tg"]
+    tor_ok = (tore_g == 0) if "1. HZ" in str(g.get("markt", "")) else (tore_g <= 2)
+    red_ok = "🟥" not in str(g.get("dom_team", ""))
     quote_ok = min_quote <= g["quote"] <= max_quote
     dom_diff = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0))
     dom_ok = min_dom_diff <= dom_diff <= max_dom_diff
     trend_ok = -5 <= g["trend"] <= max_trend
-    if quote_ok and dom_ok and g["druck"] >= min_druck and trend_ok:
+    if tor_ok and red_ok and quote_ok and dom_ok and g["druck"] >= min_druck and trend_ok:
         aktive_alarme.append(g)
 
 if "bereits_gesprochen_ids" not in st.session_state:
