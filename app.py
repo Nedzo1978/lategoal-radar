@@ -863,7 +863,7 @@ for g in games:
     if not (stand_ok and im_fenster):
         continue
     tore_g = g["th"] + g["tg"]
-    tor_ok = (tore_g == 0) if "1. HZ" in str(g.get("markt", "")) else (tore_g <= 2)
+    tor_ok = (tore_g == 0) if "1. HZ" in str(g.get("markt", "")) else (tore_g <= 1)
     red_ok = "🟥" not in str(g.get("dom_team", ""))
     quote_ok = min_quote <= g["quote"] <= max_quote
     dom_diff = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0))
