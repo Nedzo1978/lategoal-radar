@@ -47,7 +47,7 @@ EXTRA_LEAGUES = (
     "eng.fa", "sco.tennents", "sco.1", "ita.1",
     "esp.1", "fra.1", "tur.1", "tur.2", "ned.1", "ned.2",
     "bel.1", "cze.1", "rou.1", "ksa.1", "isr.1", "ukr.1",
-    "chn.1", "bra.1", "usa.1", "uzb.1", "all", "jpn.1",
+    "chn.1", "bra.1", "usa.1", "uzb.1", "all",
     "fra.coupe_de_france", "uefa.champions", "uefa.europa", "uefa.europa.conf",
 )
 
@@ -57,7 +57,7 @@ BLOCKED_LEAGUE_KEYWORDS = (
     "championship", "a-league", "ligue 2", "greek super league",
     "brazil", "brasileir", "colomb", "peruvian", "ecuador", "uruguay",
     "paraguay", "boliv", "venezuel", "conmebol", "libertadores", "sudamericana",
-    "mexic", "liga mx"
+    "mexic", "liga mx", "j.league", "j1 league", "indian super league"
 )
 
 
@@ -381,18 +381,20 @@ def run_once(cfg, state_obj):
             stand_ok = (tore_ges == 0)
             zeit_ok = start_hz1 <= g["min"] <= stop_hz1
         else:
-            stand_ok = (tore_ges <= 2) and diff_ok
+            stand_ok = (tore_ges <= 1) and diff_ok
             zeit_ok = start_hz2 <= g["min"] <= stop_hz2
 
         quote, markt = get_live_odds(g["min"], tore_ges, g["state"])
         dom_ok = abs(g.get("druck_heim", 0) - g.get("druck_gast", 0)) >= int(cfg.get("min_dom_diff", 0))
         red_ok = ("🟥" not in str(g.get("dom_team", ""))) and (g.get("red_h", 0) + g.get("red_a", 0) == 0)
+        trend_ok = -5 <= trend <= 14
 
         if (
             stand_ok
             and zeit_ok
             and dom_ok
             and red_ok
+            and trend_ok
             and g["druck"] >= min_druck_eff
             and float(cfg.get("min_quote", 1.70)) <= quote <= float(cfg.get("max_quote", 2.25))
         ):
